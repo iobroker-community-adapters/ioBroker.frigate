@@ -15,8 +15,24 @@ import { type AdapterOptions, Adapter, getAbsoluteDefaultDataDir } from '@iobrok
 import type { FrigateAdapterConfig, FrigateDockerManager, FrigateMessage, WebUrlReason } from './types.js';
 import { createFrigateConfigFile } from './lib/utils.js';
 import { COMMANDS, HELP } from './lib/help.js';
-import { getEventPicturePath, type EventPictureRequest } from './lib/eventMedia.js';
+import { getEventPicturePath, isEventId, type EventPictureRequest } from './lib/eventMedia.js';
 import { getCameraIdOptions, getCameraNameOptions, type CameraDevice } from './lib/cameraList.js';
+import {
+    checkFileName,
+    findCamera,
+    getEventsQuery,
+    isStandardError,
+    parseSeconds,
+    parseTime,
+    requestError,
+    snapshotCamera,
+    toStandardEvents,
+    type StandardCamera,
+    type StandardError,
+    type StandardEvent,
+    type StandardEventFilter,
+    type StandardPicture,
+} from './lib/standard.js';
 import Json2iob from './lib/json2iob.js';
 import { handleMqttMessage, type MessageHandlerContext } from './lib/messageHandler.js';
 import { prepareEventNotification, sendNotification, type NotificationContext } from './lib/notifications.js';
@@ -812,27 +828,10 @@ class FrigateAdapter extends Adapter {
         } else if (obj?.command === 'snapshot') {
             // Deliver a still image over the socket. The device manager widgets use this instead of the
             // HTTP route of the web adapter, because the Devices UI is normally served from admin (8081)
-            // where /frigate.0/... does not exist.
-            const message = (typeof obj.message === 'string' ? { camera: obj.message } : obj.message) as {
-                camera?: string;
-                height?: number | string;
-                quality?: number | string;
-                bbox?: boolean;
-                timestamp?: boolean;
-            };
-
-            this.getSnapshot(message)
-                .then(data => obj.callback && this.sendTo(obj.from, obj.command, data, obj.callback))
-                .catch(
-                    (e: unknown) =>
-                        obj.callback &&
-                        this.sendTo(
-                            obj.from,
-                            obj.command,
-                            { error: e instanceof Error ? e.message : String(e) },
-                            obj.callback,
-                        ),
-                );
+            // where /frigate.0/... does not exist. It is also camera.snapshot of the shared catalog.
+            void this.standardSnapshot(obj.message).then(
+                answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback),
+            );
         } else if (obj?.command === 'frigate:getEventPicture') {
             // A picture of an event of the history over the socket, like `snapshot`: the web component
             // <iob-frigate-history> shows the thumbnails and the snapshot of the events with it
@@ -848,6 +847,27 @@ class FrigateAdapter extends Adapter {
                             obj.callback,
                         ),
                 );
+        } else if (obj?.command === 'getCameras') {
+            // getCameras ... pauseNotifications: the commands of the shared catalog (family camera)
+            void this.standardCameras().then(
+                cameras => obj.callback && this.sendTo(obj.from, obj.command, { cameras }, obj.callback),
+            );
+        } else if (obj?.command === 'getStreamUrl') {
+            void this.standardStreamUrl(obj.message).then(
+                answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback),
+            );
+        } else if (obj?.command === 'getEvents') {
+            void this.standardEvents(obj.message).then(
+                answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback),
+            );
+        } else if (obj?.command === 'getEventImage') {
+            void this.standardEventImage(obj.message).then(
+                answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback),
+            );
+        } else if (obj?.command === 'pauseNotifications') {
+            void this.standardPauseNotifications(obj.message).then(
+                answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback),
+            );
         }
     };
 
@@ -904,6 +924,258 @@ class FrigateAdapter extends Adapter {
             data: Buffer.from(response.data as ArrayBuffer).toString('base64'),
             contentType: (response.headers['content-type'] as string) || 'image/jpeg',
         };
+    }
+
+    /** The cameras for `getCameras` of the shared catalog: Frigate knows only the name, so id = name */
+    private async standardCameras(): Promise<StandardCamera[]> {
+        const { own, devices } = await this.cameraSources(false);
+        return getCameraNameOptions(this.namespace, own, devices).map(({ value }) => ({ id: value, name: value }));
+    }
+
+    /**
+     * `snapshot` (also camera.snapshot of the shared catalog): the current frame, the camera found by its name
+     * without case. A camera the adapter does not know (yet) is asked of Frigate under the given name, as before.
+     * With `time` it is the frame of that moment from the recordings of Frigate.
+     *
+     * @param message `{camera, time?, height?, quality?, bbox?, timestamp?, fileName?}` or the camera name as a string
+     */
+    private async standardSnapshot(message: unknown): Promise<StandardPicture | StandardError> {
+        const request = (typeof message === 'string' ? { camera: message } : message || {}) as Record<string, unknown>;
+        // The widgets ask with the exact name every few seconds: look the name up only when it is not that
+        const camera =
+            typeof request.camera === 'string' && this.deviceArray.includes(request.camera)
+                ? request.camera
+                : snapshotCamera(await this.standardCameras(), request.camera);
+        if (typeof camera !== 'string') {
+            return camera;
+        }
+        const time = parseTime(request.time);
+        if (Number.isNaN(time)) {
+            return { error: 'time must be ms since 1970 or an ISO 8601 time', reason: 'BAD_REQUEST' };
+        }
+        const fileName = checkFileName(request.fileName);
+        if (typeof fileName === 'object') {
+            return fileName;
+        }
+        if (!this.frigateBaseUrl) {
+            return { error: 'No Frigate url set', reason: 'NOT_CONNECTED' };
+        }
+        let picture: { data: string; contentType: string };
+        try {
+            picture =
+                time === undefined
+                    ? await this.getSnapshot({ ...request, camera })
+                    : await this.getRecordedFrame(camera, time, request.height);
+        } catch (e) {
+            if (time !== undefined && this.deviceArray.includes(camera)) {
+                return requestError(e, {
+                    error: `No recording of "${camera}" at ${new Date(time).toISOString()}`,
+                    reason: 'NOT_FOUND',
+                });
+            }
+            return requestError(e, {
+                error: `Camera "${camera}" not found`,
+                reason: 'NOT_FOUND',
+                candidates: (await this.standardCameras()).map(cam => cam.name),
+            });
+        }
+        return this.storePicture(picture, fileName);
+    }
+
+    /**
+     * The frame of a camera at a moment in the past, from the recordings of Frigate.
+     *
+     * @param camera the Frigate name, already checked
+     * @param time ms since 1970
+     * @param height the height Frigate scales the picture to
+     */
+    private async getRecordedFrame(
+        camera: string,
+        time: number,
+        height: unknown,
+    ): Promise<{ data: string; contentType: string }> {
+        const pixels = parseInt(String(height), 10);
+        const response = await this.requestClient.get(
+            `${this.frigateBaseUrl}/api/${camera}/recordings/${time / 1000}/snapshot.jpg`,
+            { responseType: 'arraybuffer', params: pixels > 0 ? { height: pixels } : {} },
+        );
+        return {
+            data: Buffer.from(response.data as ArrayBuffer).toString('base64'),
+            contentType: (response.headers['content-type'] as string) || 'image/jpeg',
+        };
+    }
+
+    /**
+     * The option `fileName` of the pictures of the shared catalog: also store the picture in the files of the
+     * instance, so that a messenger can send it as `iobfile://<file>`.
+     *
+     * @param picture the picture from Frigate
+     * @param fileName the checked path, or undefined to store nothing
+     */
+    private async storePicture(
+        picture: { data: string; contentType: string },
+        fileName: string | undefined,
+    ): Promise<StandardPicture | StandardError> {
+        if (!fileName) {
+            return picture;
+        }
+        const file = `${this.namespace}/${fileName}`;
+        try {
+            await this.writeFileAsync(this.namespace, fileName, Buffer.from(picture.data, 'base64'));
+        } catch (e) {
+            return { error: `Cannot store ${file}: ${e instanceof Error ? e.message : String(e)}` };
+        }
+        // file first: an AI agent gets long answers cut, and the picture would push it out
+        return { file, contentType: picture.contentType, data: picture.data };
+    }
+
+    /**
+     * `getStreamUrl` of the shared catalog: the live MJPEG stream that ioBroker.web serves for a camera.
+     *
+     * @param message `{camera, format?, hostname?}` or the camera name as a string
+     */
+    private async standardStreamUrl(message: unknown): Promise<{ url: string; format: 'mjpeg' } | StandardError> {
+        const request = (typeof message === 'string' ? { camera: message } : message || {}) as Record<string, unknown>;
+        if (
+            request.format !== undefined &&
+            request.format !== null &&
+            request.format !== '' &&
+            request.format !== 'mjpeg'
+        ) {
+            return {
+                error: `The format ${JSON.stringify(request.format)} is not available, only mjpeg`,
+                reason: 'NOT_SUPPORTED',
+            };
+        }
+        const found = findCamera(await this.standardCameras(), request.camera);
+        if (isStandardError(found)) {
+            return found;
+        }
+        const web = await this.resolveWebUrl(typeof request.hostname === 'string' ? request.hostname : '');
+        if (!web.url) {
+            return {
+                error: `ioBroker.web does not serve the cameras of ${this.namespace} (${web.reason})`,
+                reason: 'NOT_SUPPORTED',
+            };
+        }
+        return { url: `${web.url}/${web.route}${encodeURIComponent(found.id)}/stream.mjpeg`, format: 'mjpeg' };
+    }
+
+    /**
+     * `getEvents` of the shared catalog: searched in Frigate, so events of any time it still keeps are found. When
+     * Frigate cannot be asked, the history the adapter keeps (the last "webnum" of all cameras in
+     * events.history.json, per camera in <camera>.history.json).
+     *
+     * @param message `{camera?, label?, name?, start?, end?, limit?}`
+     */
+    private async standardEvents(message: unknown): Promise<{ events: StandardEvent[] } | StandardError> {
+        const request = (message || {}) as Record<string, unknown>;
+        const start = parseTime(request.start);
+        const end = parseTime(request.end);
+        if (Number.isNaN(start) || Number.isNaN(end)) {
+            return { error: 'start and end must be ms since 1970 or an ISO 8601 time', reason: 'BAD_REQUEST' };
+        }
+        let camera: string | undefined;
+        if (request.camera !== undefined && request.camera !== null && request.camera !== '') {
+            const found = findCamera(await this.standardCameras(), request.camera);
+            if (isStandardError(found)) {
+                return found;
+            }
+            camera = found.id;
+        }
+        const filter: StandardEventFilter = {
+            camera,
+            label: typeof request.label === 'string' && request.label ? request.label : undefined,
+            name: typeof request.name === 'string' && request.name ? request.name : undefined,
+            start,
+            end,
+            limit: parseInt(String(request.limit), 10) || undefined,
+        };
+        if (this.frigateBaseUrl) {
+            try {
+                const response = await this.requestClient.get(`${this.frigateBaseUrl}/api/events`, {
+                    params: getEventsQuery(filter),
+                });
+                return { events: toStandardEvents(response.data, filter) };
+            } catch (e) {
+                this.log.debug(
+                    `Cannot search the events in Frigate, using the stored history: ${e instanceof Error ? e.message : String(e)}`,
+                );
+            }
+        }
+        try {
+            // the list of one camera is longer for that camera, but exists only with historyPerCamera
+            let state = camera ? await this.getStateAsync(`${camera}.history.json`) : null;
+            if (!state?.val) {
+                state = await this.getStateAsync('events.history.json');
+            }
+            const history: unknown = state?.val ? JSON.parse(String(state.val)) : [];
+            return { events: toStandardEvents(history, filter) };
+        } catch (e) {
+            return { error: `Cannot read the event history: ${e instanceof Error ? e.message : String(e)}` };
+        }
+    }
+
+    /**
+     * `getEventImage` of the shared catalog: the snapshot Frigate stored for an event.
+     *
+     * @param message `{id, height?, quality?, bbox?, timestamp?, crop?, fileName?}` (the id of getEvents) or the id as
+     *     a string
+     */
+    private async standardEventImage(message: unknown): Promise<StandardPicture | StandardError> {
+        const request = (typeof message === 'string' ? { id: message } : message || {}) as Record<string, unknown>;
+        const id = request.id;
+        if (!isEventId(id)) {
+            return { error: `Invalid event id: "${String(id)}"`, reason: 'BAD_REQUEST' };
+        }
+        const fileName = checkFileName(request.fileName);
+        if (typeof fileName === 'object') {
+            return fileName;
+        }
+        if (!this.frigateBaseUrl) {
+            return { error: 'No Frigate url set', reason: 'NOT_CONNECTED' };
+        }
+        let picture: { data: string; contentType: string };
+        try {
+            picture = await this.getEventPicture({ ...request, event: id, kind: 'snapshot' });
+        } catch (e) {
+            return requestError(e, { error: `Event "${id}" not found or without a snapshot`, reason: 'NOT_FOUND' });
+        }
+        return this.storePicture(picture, fileName);
+    }
+
+    /**
+     * `pauseNotifications` of the shared catalog: no notifications of the adapter for a camera (or all) for a
+     * while, through the states remote.pauseNotificationsForTime (minutes, rounded up) and remote.pauseNotifications.
+     *
+     * @param message `{camera?, seconds}`; seconds 0 ends the pause
+     */
+    private async standardPauseNotifications(message: unknown): Promise<{ ok: true; until: number } | StandardError> {
+        const request = (message || {}) as Record<string, unknown>;
+        const seconds = parseSeconds(request.seconds);
+        if (Number.isNaN(seconds)) {
+            return { error: 'The parameter "seconds" must be a number of 0 or more', reason: 'BAD_REQUEST' };
+        }
+        let prefix = '';
+        if (request.camera !== undefined && request.camera !== null && request.camera !== '') {
+            const found = findCamera(await this.standardCameras(), request.camera);
+            if (isStandardError(found)) {
+                return found;
+            }
+            prefix = `${found.id}.`;
+        }
+        try {
+            if (!seconds) {
+                await this.setStateAsync(`${prefix}remote.pauseNotifications`, false, true);
+                return { ok: true, until: Date.now() };
+            }
+            const minutes = Math.ceil(seconds / 60);
+            // handled in stateHandler.ts like a write of the user: pauses and ends the pause after the minutes
+            await this.setStateAsync(`${prefix}remote.pauseNotificationsForTime`, minutes, false);
+            return { ok: true, until: Date.now() + minutes * 60_000 };
+        } catch (e) {
+            return { error: `Cannot pause the notifications: ${e instanceof Error ? e.message : String(e)}` };
+        }
     }
 
     /**
@@ -980,28 +1252,41 @@ class FrigateAdapter extends Adapter {
      * @param obj the 'frigate:getWebUrl' message; `message.hostname` is the browser's own hostname
      */
     private async getWebUrl(obj: ioBroker.Message): Promise<void> {
+        const message = (typeof obj.message === 'string' ? { hostname: obj.message } : obj.message || {}) as {
+            hostname?: string;
+        };
+        const answer = await this.resolveWebUrl(message.hostname || '');
+        if (obj.callback) {
+            this.sendTo(obj.from, obj.command, answer, obj.callback);
+        }
+    }
+
+    /**
+     * Where ioBroker.web serves the cameras: for `frigate:getWebUrl` and `getStreamUrl`.
+     *
+     * @param hostname the host name the browser uses for ioBroker, '' if unknown
+     * @returns url '' with the reason when there is no web instance for it
+     */
+    private async resolveWebUrl(hostname: string): Promise<{ url: string; route: string; reason?: WebUrlReason }> {
         const route = (this.config.route || `${this.namespace}/`).replace(/^\/+/, '');
         // `reason` is a code the widget turns into a translated text; `detail` only reaches the log,
         // so its wording stays free to change
-        const reply = (url: string, reason?: WebUrlReason, detail?: string): void => {
+        const reply = (
+            url: string,
+            reason?: WebUrlReason,
+            detail?: string,
+        ): { url: string; route: string; reason?: WebUrlReason } => {
             if (detail) {
                 this.log.debug(`Camera proxy not available (${reason}): ${detail}`);
             }
-            if (obj.callback) {
-                this.sendTo(obj.from, obj.command, { url, route, reason }, obj.callback);
-            }
-        };
-
-        const message = (typeof obj.message === 'string' ? { hostname: obj.message } : obj.message || {}) as {
-            hostname?: string;
+            return { url, route, reason };
         };
 
         try {
             const own = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
             const wanted = ((own?.native as { webInstance?: string })?.webInstance || '').trim();
             if (!wanted) {
-                reply('', 'disabled');
-                return;
+                return reply('', 'disabled');
             }
 
             const view = await this.getObjectViewAsync('system', 'instance', {
@@ -1024,31 +1309,29 @@ class FrigateAdapter extends Adapter {
                 .sort((a, b) => a._id.localeCompare(b._id));
 
             if (!candidates.length) {
-                reply(
+                return reply(
                     '',
                     'noInstance',
                     wanted === '*'
                         ? 'No enabled web instance found'
                         : `Web instance "${wanted}" is not enabled or does not exist`,
                 );
-                return;
             }
 
-            const browserIp = await this.resolveToIPv4(message.hostname || '');
+            const browserIp = await this.resolveToIPv4(hostname);
             for (const instance of candidates) {
                 const url = await this.buildWebInstanceUrl(instance, browserIp);
                 if (url) {
                     this.log.debug(`Camera proxy of ${instance._id} resolved to ${url}/${route}`);
-                    reply(url);
-                    return;
+                    return reply(url);
                 }
             }
 
-            reply('', 'noAddress', 'The host of the web instance has no reachable address');
+            return reply('', 'noAddress', 'The host of the web instance has no reachable address');
         } catch (error) {
             const text = error instanceof Error ? error.message : String(error);
             this.log.warn(`Cannot resolve the web URL: ${text}`);
-            reply('', 'error', text);
+            return reply('', 'error', text);
         }
     }
 
@@ -1068,25 +1351,9 @@ class FrigateAdapter extends Adapter {
      * @param obj the 'frigate:getCameras' message
      */
     private async sendCameraList(obj: ioBroker.Message): Promise<void> {
-        const own = new Set<string>(this.deviceArray);
-
-        for (const camera of this.config.dockerFrigate?.cameras || []) {
-            if (camera?.name) {
-                own.add(camera.name);
-            }
-        }
-
         const message = obj.message as { ids?: unknown } | null | undefined;
         const ids = !!message && typeof message === 'object' && message.ids === true;
-
-        let devices: CameraDevice[] = [];
-        try {
-            const objects = await this.getForeignObjectsAsync(ids ? 'frigate.*' : `${this.namespace}.*`, 'device');
-            devices = Object.values(objects || {}).map(device => ({ id: device._id, name: device.common?.name }));
-        } catch (error) {
-            this.log.warn(`Cannot read the camera devices: ${error instanceof Error ? error.message : String(error)}`);
-        }
-
+        const { own, devices } = await this.cameraSources(ids);
         const list = ids
             ? getCameraIdOptions(this.namespace, own, devices)
             : getCameraNameOptions(this.namespace, own, devices);
@@ -1095,6 +1362,30 @@ class FrigateAdapter extends Adapter {
         if (obj.callback) {
             this.sendTo(obj.from, obj.command, list, obj.callback);
         }
+    }
+
+    /**
+     * What is known about the cameras: the names of the own ones and the devices in the object DB.
+     *
+     * @param all the devices of all frigate instances, not only of this one
+     */
+    private async cameraSources(all: boolean): Promise<{ own: Set<string>; devices: CameraDevice[] }> {
+        const own = new Set<string>(this.deviceArray);
+
+        for (const camera of this.config.dockerFrigate?.cameras || []) {
+            if (camera?.name) {
+                own.add(camera.name);
+            }
+        }
+
+        let devices: CameraDevice[] = [];
+        try {
+            const objects = await this.getForeignObjectsAsync(all ? 'frigate.*' : `${this.namespace}.*`, 'device');
+            devices = Object.values(objects || {}).map(device => ({ id: device._id, name: device.common?.name }));
+        } catch (error) {
+            this.log.warn(`Cannot read the camera devices: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        return { own, devices };
     }
 
     /**
