@@ -1,10 +1,7 @@
 /**
- * The live picture of a Frigate camera as a web component: `<iob-frigate-live>` - the web component of the devices
- * widget "Frigate Live" (`src-devices/src/LiveComponent.tsx`), and it works the same way.
- *
- * One module for every host - vis-2, devices, Aura, admin (`@iobroker/web-components`). Its manifest is a file of
- * its own (`frigate-live.json`, written by the build from `manifest.ts`), so a host loads this module only when it
- * shows the element. The host sets `socket` and `settings`, and if it has them `theme`, `editMode` and `dialogs`.
+ * The live picture of a Frigate camera: the element of `<iob-frigate-live>` (registered by `Live.ts`) - the web
+ * component of the devices widget "Frigate Live" (`src-devices/src/LiveComponent.tsx`), and it works the same way.
+ * `<iob-frigate-history>` (`History.tsx`) builds on it, for the live picture and the address of the clips.
  *
  * The picture is the MJPEG stream of the web extension of the adapter (`src/lib/web.ts`):
  * `<web instance>/<route><camera>/stream.mjpeg`, in a plain `<img>`. That route belongs to the web adapter, while
@@ -15,15 +12,11 @@
  * Where there is no stream, the pictures come over the socket instead, one after the other at the frame rate of the
  * settings (`snapshot`, like `<iob-frigate-snapshot>`): always behind the ioBroker cloud, which relays the socket
  * but no endless response; when the adapter names no address; and when the stream does not load or gives no frame.
- *
- * React is not in the module: it comes from `lib/esm/react-19.js` beside `adapter/`, see `vite.config.ts`.
  */
-import { defineWebComponent } from '@iobroker/web-components/element';
-
 import { buildWebUrl, isCloud, toDataUrl } from '../../src-devices/src/frigateCommon';
 import SnapshotPoller from '../../src-devices/src/SnapshotPoller';
 import { FrigateCameraElement, type PictureView } from './CameraElement';
-import { getFps, getPictureHeight, LIVE_TAG, RESOLVE_TIMEOUT, type LiveSettings } from './constants';
+import { getFps, getPictureHeight, RESOLVE_TIMEOUT, type LiveSettings } from './constants';
 
 /** Answer of `frigate:getWebUrl`, see `getWebUrl()` in src/main.ts */
 interface WebUrlAnswer {
@@ -54,7 +47,7 @@ const REASON_WORDS: Record<string, `frigate_${string}`> = {
     error: 'frigate_web_error',
 };
 
-class FrigateLiveElement extends FrigateCameraElement<LiveSettings> {
+export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> extends FrigateCameraElement<TSettings> {
     /** Opened through the ioBroker cloud: single pictures over the socket instead of the stream */
     readonly #cloud = isCloud();
 
@@ -100,7 +93,7 @@ class FrigateLiveElement extends FrigateCameraElement<LiveSettings> {
     });
 
     /** A web instance typed into the settings gives the stream another chance */
-    protected override getRestartKey(settings: LiveSettings): string {
+    protected override getRestartKey(settings: TSettings): string {
         return settings.webUrl || '';
     }
 
@@ -245,6 +238,21 @@ class FrigateLiveElement extends FrigateCameraElement<LiveSettings> {
     }
 
     /**
+     * The address of the clip of an event in the web extension (`<route><camera>/events/<id>/clip.mp4`), or null
+     * where the browser cannot load it: behind the cloud, and while nobody said where the web instance is.
+     * Whether the clip really loads, only the browser finds out; a stream that failed is no reason not to try
+     *
+     * @param event the ID of the event
+     */
+    protected getClipUrl(event: string): string | null {
+        const base = this.#cloud ? null : this.#getStreamBase();
+        if (!this.camera || base === null) {
+            return null;
+        }
+        return buildWebUrl(base, this.#web.route, this.camera, `events/${encodeURIComponent(event)}/clip.mp4`);
+    }
+
+    /**
      * The stream did not load - most likely the browser cannot reach the web instance or blocks an http stream in
      * an https page - or gave no frame. The socket still works: take the pictures from there.
      *
@@ -293,5 +301,3 @@ class FrigateLiveElement extends FrigateCameraElement<LiveSettings> {
         };
     }
 }
-
-defineWebComponent(LIVE_TAG, FrigateLiveElement);

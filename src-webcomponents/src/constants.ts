@@ -2,16 +2,18 @@
  * The web components of the frigate adapter. Each one is built on its own (`vite build --mode <name>`, see
  * `vite.config.ts`), so that each is ONE module file: a host imports exactly one URL per component.
  *
- * Both show the picture of one Frigate camera, like the devices widgets of `src-devices/`:
+ * All show the picture of one Frigate camera, the first two like the devices widgets of `src-devices/`:
  * - `<iob-frigate-snapshot>` asks the adapter for a still picture over the socket (`snapshot`), again and again;
  * - `<iob-frigate-live>` shows the MJPEG stream of the web extension (`build/lib/web.js`), whose address the
- *   adapter works out (`frigate:getWebUrl`), and takes single pictures over the socket where the stream fails.
+ *   adapter works out (`frigate:getWebUrl`), and takes single pictures over the socket where the stream fails;
+ * - `<iob-frigate-history>` shows the live picture like `<iob-frigate-live>` and the last events of the camera
+ *   below or beside it (`<camera>.history.json`); a click on an event shows its clip or its snapshot.
  */
 
 /** Name of a component: the mode of its build and the base name of its files */
-export type ComponentName = 'frigate-snapshot' | 'frigate-live';
+export type ComponentName = 'frigate-snapshot' | 'frigate-live' | 'frigate-history';
 
-export const COMPONENT_NAMES: ComponentName[] = ['frigate-snapshot', 'frigate-live'];
+export const COMPONENT_NAMES: ComponentName[] = ['frigate-snapshot', 'frigate-live', 'frigate-history'];
 
 /** Tag of `<iob-frigate-snapshot>`: a still picture of a camera, fetched again in an interval */
 export const SNAPSHOT_TAG = 'iob-frigate-snapshot';
@@ -19,11 +21,35 @@ export const SNAPSHOT_TAG = 'iob-frigate-snapshot';
 /** Tag of `<iob-frigate-live>`: the live MJPEG stream of a camera through the web adapter */
 export const LIVE_TAG = 'iob-frigate-live';
 
-/** The devices widget of each component (`common.deviceWidgets.components[].name`): its label is the name */
-export const DEVICES_WIDGETS: Record<ComponentName, string> = {
+/** Tag of `<iob-frigate-history>`: the live picture of a camera and its last events */
+export const HISTORY_TAG = 'iob-frigate-history';
+
+/** The tag of each component */
+export const TAGS: Record<ComponentName, string> = {
+    'frigate-snapshot': SNAPSHOT_TAG,
+    'frigate-live': LIVE_TAG,
+    'frigate-history': HISTORY_TAG,
+};
+
+/**
+ * The devices widget of a component (`common.deviceWidgets.components[].name`): its label is the name. A component
+ * without one has its name in `manifest.ts`
+ */
+export const DEVICES_WIDGETS: Partial<Record<ComponentName, string>> = {
     'frigate-snapshot': 'SnapshotComponent',
     'frigate-live': 'LiveComponent',
 };
+
+/** The words of the devices widgets `<iob-frigate-live>` shows */
+const LIVE_WORDS = [
+    'frigate_no_camera',
+    'frigate_loading',
+    'frigate_stream_needs_web',
+    'frigate_web_disabled',
+    'frigate_web_error',
+    'frigate_web_noAddress',
+    'frigate_web_noInstance',
+];
 
 /**
  * The words of the devices widgets (`src-devices/src/i18n/`) the element shows. The build picks them for each
@@ -31,15 +57,9 @@ export const DEVICES_WIDGETS: Record<ComponentName, string> = {
  */
 export const DEVICES_WORDS: Record<ComponentName, string[]> = {
     'frigate-snapshot': ['frigate_no_camera', 'frigate_loading'],
-    'frigate-live': [
-        'frigate_no_camera',
-        'frigate_loading',
-        'frigate_stream_needs_web',
-        'frigate_web_disabled',
-        'frigate_web_error',
-        'frigate_web_noAddress',
-        'frigate_web_noInstance',
-    ],
+    'frigate-live': LIVE_WORDS,
+    // the live picture is the one of `<iob-frigate-live>`
+    'frigate-history': LIVE_WORDS,
 };
 
 /** The built module, next to its manifest */
@@ -88,6 +108,68 @@ export type LiveSettings = CameraSettings & {
     /** Frames per second requested from Frigate */
     fps?: number;
 };
+
+/** Where the events are shown: below the picture, beside it, or what fits the box better */
+export type HistoryPosition = 'auto' | 'bottom' | 'right';
+
+export const HISTORY_POSITIONS: HistoryPosition[] = ['auto', 'bottom', 'right'];
+
+/** The values of the settings of `<iob-frigate-history>` */
+export type HistorySettings = LiveSettings & {
+    /** How many events at most */
+    maxEvents?: number;
+    /** Only events of these labels, comma separated, e.g. `person, car`; empty: all */
+    labels?: string;
+    /** Where the events are shown, see `HistoryPosition` */
+    position?: string;
+    /** A click on an event plays its clip; false: its snapshot only */
+    clips?: boolean;
+};
+
+/** Events shown without a setting */
+export const DEFAULT_MAX_EVENTS = 10;
+
+/** More events than this are not shown: the strip is for the last events, Frigate itself for browsing */
+export const MAX_EVENTS = 50;
+
+/**
+ * How many events to show at most
+ *
+ * @param settings the settings of the element
+ */
+export function getMaxEvents(settings: HistorySettings): number {
+    return Math.min(MAX_EVENTS, Math.max(1, Math.round(Number(settings.maxEvents)) || DEFAULT_MAX_EVENTS));
+}
+
+/**
+ * The labels of the filter of the settings, lower case; empty: all
+ *
+ * @param settings the settings of the element
+ */
+export function getLabelFilter(settings: HistorySettings): string[] {
+    return (settings.labels || '')
+        .split(/[,;\s]+/)
+        .map(label => label.trim().toLowerCase())
+        .filter(Boolean);
+}
+
+/**
+ * Where the events are shown
+ *
+ * @param settings the settings of the element
+ */
+export function getHistoryPosition(settings: HistorySettings): HistoryPosition {
+    return HISTORY_POSITIONS.find(position => position === settings.position) || 'auto';
+}
+
+/** Height of the snapshot of an event in the dialog, in px */
+export const EVENT_HEIGHT = 720;
+
+/** Thumbnails asked for at the same time: the list should not take the socket over */
+export const THUMBNAIL_REQUESTS = 2;
+
+/** Thumbnails kept in memory per element, so that a list that changes need not load them again */
+export const THUMBNAIL_CACHE = 100;
 
 /** The heights of the tile picture to choose from, in px */
 export const HEIGHTS = ['240', '360', '480', '720', '1080'];

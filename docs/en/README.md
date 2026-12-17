@@ -286,8 +286,9 @@ server without exposing Frigate itself:
 | --- | --- |
 | `http(s)://iobroker-IP:8082/frigate.0/<camera>/snapshot.jpg` | the current frame as JPEG |
 | `http(s)://iobroker-IP:8082/frigate.0/<camera>/stream.mjpeg` | continuous MJPEG, usable in a plain `<img src="...">` |
+| `http(s)://iobroker-IP:8082/frigate.0/<camera>/events/<event id>/clip.mp4` | the clip of an event, usable in a `<video src="...">` (seeking included) |
 
-Both accept the query parameters of the corresponding Frigate endpoint, e.g. `?height=480` for a
+The first two accept the query parameters of the corresponding Frigate endpoint, e.g. `?height=480` for a
 smaller picture, `?fps=5` to limit the frame rate of the stream, or `?bbox=1&timestamp=1` to let
 Frigate draw the bounding boxes and the timestamp into the image.
 
@@ -297,6 +298,11 @@ Why go through the web adapter instead of using the Frigate URL directly:
 - port 8971 requires a login — the adapter holds the token, the browser does not
 - an http Frigate inside an https ioBroker.web is blocked by the browser as mixed content
 - these routes are covered by the ioBroker.web authentication, Frigate's own port is not
+
+The web instance may run on another host than the frigate instance. Then an address in the settings that
+only means "this machine" - `0.0.0.0` of Frigate in Docker, `localhost` or `127.0.0.1` - is replaced by the
+address of the frigate instance's host, preferably the one in a network of the web host. Frigate must
+then be reachable on that address, not only on `127.0.0.1`.
 
 Note that Frigate encodes the MJPEG stream separately for every viewer. For a permanent dashboard
 prefer a snapshot that is reloaded every few seconds and keep MJPEG for the moments when somebody is
@@ -343,6 +349,36 @@ same fallback to single pictures. Devices keeps offering its own widgets instead
 A click shows the camera bigger in a dialog of the host (720 px). Before that the element sends the
 event `frigate-camera-click` with `{ instance, camera }`; a host that calls `preventDefault()` shows the
 camera itself.
+
+#### Camera with history
+
+`<iob-frigate-history>` ("Frigate Camera with History") shows the live picture like `<iob-frigate-live>`
+and the last events of the camera next to it: a strip of thumbnails, newest first, each with what was
+detected (or the recognized name) and when, a ▶ if there is a clip and a red dot while the event is still
+running. New events appear by themselves. The strip lies below the picture, or beside it where the box is
+more than twice as wide as high.
+
+A click on an event shows it in a dialog of the host: the clip, or the snapshot where there is none, with
+the label, the score, the time, the duration, the zones and the description of Frigate's GenAI if there
+is one. ‹ › and the arrow keys go to the newer and older events. Before that the element sends the event
+`frigate-event-click` with `{ instance, camera, event }`; a host that calls `preventDefault()` shows the
+event itself. A click on the live picture enlarges it as above.
+
+The events are the history the adapter keeps of the camera (`<camera>.history.json`), so the element
+needs no request for the list; how many events there are is set in the instance settings ("Number of
+last Events History"). With "Event history per camera" off, they come from `events.history.json` instead,
+which holds the last events of all cameras together - fewer per camera. The thumbnails and snapshots come
+over the socket (message `frigate:getEventPicture`), the clip from the camera proxy of the web adapter
+like the live stream. Where the clip cannot be loaded - through the ioBroker cloud, without a web
+instance - the snapshot is shown instead.
+
+| Setting | |
+| --- | --- |
+| Camera, name, picture, web instance, frames per second | as for `<iob-frigate-live>` |
+| Number of events | at most this many, 1 to 50 (10) |
+| Only these objects | labels of Frigate or recognized names, comma separated, e.g. `person, car`; empty: all |
+| Position of the events | automatic, below or beside the picture |
+| Play the clip of an event | off: the snapshot only |
 
 ### vis Integration
 

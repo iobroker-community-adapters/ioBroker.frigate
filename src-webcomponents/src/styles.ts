@@ -177,3 +177,274 @@ ${PICTURE_STYLES}
     height: 40px;
 }
 `;
+
+/**
+ * The events in a column beside the picture instead of a row below it
+ *
+ * @param history the selector of the element that holds both
+ */
+function columnStyles(history: string): string {
+    return `
+${history} {
+    flex-direction: row;
+}
+${history} > .events {
+    flex-direction: column;
+    width: clamp(64px, 24cqw, 180px);
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+${history} > .events > .event {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+}
+`;
+}
+
+/**
+ * `<iob-frigate-history>`, after `STYLES`: the tile of the camera and the strip of the events below it, or beside it
+ * where the box is wide (`auto`) or the settings say so (`right`). A function, not a constant: the bundler keeps a
+ * template with calls in it in every component, even in those that never use it
+ */
+export function getHistoryStyles(): string {
+    return `
+.history {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(3px, 1.5cqmin, 8px);
+    overflow: hidden;
+}
+.history.edit {
+    pointer-events: none;
+}
+.history > .live {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+.history > .events {
+    flex: none;
+    display: flex;
+    gap: clamp(3px, 1.2cqmin, 6px);
+    height: clamp(44px, 24cqh, 120px);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.history > .events.empty {
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--iob-border-radius);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+${columnStyles('.history.pos-right')}
+@container (min-aspect-ratio: 2 / 1) {
+${columnStyles('.history.pos-auto')}
+}
+.event {
+    all: unset;
+    box-sizing: border-box;
+    position: relative;
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--iob-border-radius);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: var(--iob-text-secondary);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.event:focus-visible {
+    outline: 2px solid var(--iob-primary);
+    outline-offset: -2px;
+}
+.event:hover img {
+    transform: scale(1.06);
+}
+.event img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s;
+}
+.event > svg {
+    width: 40%;
+    height: 40%;
+    fill: currentColor;
+    opacity: 0.5;
+}
+.event > .spinner {
+    width: clamp(12px, 5cqmin, 22px);
+    height: clamp(12px, 5cqmin, 22px);
+    border-width: 2px;
+}
+.events > .spinner {
+    width: clamp(14px, 6cqmin, 24px);
+    height: clamp(14px, 6cqmin, 24px);
+    border-width: 2px;
+}
+.event > svg.clip {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: clamp(10px, 4cqmin, 16px);
+    height: clamp(10px, 4cqmin, 16px);
+    fill: #fff;
+    opacity: 0.9;
+    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.event > .running {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--iob-error);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+    animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+/* the name above the time: an older event has the date as well, which would squeeze the name beside it */
+.event > .caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.8em 0.35em 0.15em;
+    font-size: clamp(8px, 3cqmin, 12px);
+    line-height: 1.25;
+    color: #fff;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+    white-space: nowrap;
+}
+.caption > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.caption > .what {
+    font-weight: 600;
+}
+.caption > .when {
+    opacity: 0.9;
+}
+.note {
+    padding: 0 0.5em;
+    text-align: center;
+    color: var(--iob-text-secondary);
+    font-size: clamp(10px, 3.5cqmin, 14px);
+}
+`;
+}
+
+/** An event in the dialog of the host: its clip or snapshot, and below it what and when, with the arrows */
+export const HISTORY_DIALOG_STYLES = `
+${DIALOG_STYLES}
+.event-view {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    outline: none;
+}
+.event-view > .media {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--iob-border-radius);
+}
+.event-view > .media.empty {
+    min-height: min(50vh, 56vw);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.event-view video,
+.event-view img {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* the whole clip and the line below it on the screen */
+    max-height: calc(100vh - 240px);
+    object-fit: contain;
+    background: #000;
+}
+.event-view > .meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.event-view .nav {
+    all: unset;
+    box-sizing: border-box;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--iob-primary);
+    cursor: pointer;
+}
+.event-view .nav:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.event-view .nav:focus-visible {
+    outline: 2px solid var(--iob-primary);
+}
+.event-view .nav:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+.event-view .nav svg {
+    width: 28px;
+    height: 28px;
+    fill: currentColor;
+}
+.event-view .details {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+}
+.event-view .what {
+    font-size: 16px;
+    font-weight: 700;
+}
+.event-view .score,
+.event-view .running-text {
+    margin-left: 0.6em;
+    font-weight: 400;
+    color: var(--iob-text-secondary);
+}
+.event-view .running-text {
+    color: var(--iob-error);
+}
+.event-view .info {
+    font-size: 14px;
+    color: var(--iob-text-secondary);
+}
+.event-view .description {
+    margin-top: 6px;
+    font-size: 14px;
+    text-align: left;
+    white-space: pre-wrap;
+}
+`;

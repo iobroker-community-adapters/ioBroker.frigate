@@ -11,6 +11,7 @@ import mqtt from 'mqtt';
 import { Adapter, getAbsoluteDefaultDataDir } from '@iobroker/adapter-core';
 import { createFrigateConfigFile } from './lib/utils.js';
 import { COMMANDS, HELP } from './lib/help.js';
+import { getEventPicturePath } from './lib/eventMedia.js';
 import Json2iob from './lib/json2iob.js';
 import { handleMqttMessage } from './lib/messageHandler.js';
 import { prepareEventNotification, sendNotification } from './lib/notifications.js';
@@ -711,6 +712,14 @@ class FrigateAdapter extends Adapter {
                 .catch((e) => obj.callback &&
                 this.sendTo(obj.from, obj.command, { error: e instanceof Error ? e.message : String(e) }, obj.callback));
         }
+        else if (obj?.command === 'frigate:getEventPicture') {
+            // A picture of an event of the history over the socket, like `snapshot`: the web component
+            // <iob-frigate-history> shows the thumbnails and the snapshot of the events with it
+            this.getEventPicture(obj.message)
+                .then(data => obj.callback && this.sendTo(obj.from, obj.command, data, obj.callback))
+                .catch((e) => obj.callback &&
+                this.sendTo(obj.from, obj.command, { error: e instanceof Error ? e.message : String(e) }, obj.callback));
+        }
     };
     /**
      * Read the current frame of one camera from Frigate and return it base64 encoded.
@@ -746,6 +755,27 @@ class FrigateAdapter extends Adapter {
         }
         const query = params.toString();
         const response = await this.requestClient.get(`${this.frigateBaseUrl}/api/${camera}/latest.jpg${query ? `?${query}` : ''}`, { responseType: 'arraybuffer' });
+        return {
+            data: Buffer.from(response.data).toString('base64'),
+            contentType: response.headers['content-type'] || 'image/jpeg',
+        };
+    }
+    /**
+     * Read a picture of one event from Frigate and return it base64 encoded: the snapshot or the thumbnail.
+     *
+     * The addresses in the event history (`websnap`, `thumbnail`) point to Frigate itself, which a browser
+     * mostly cannot reach or has no login for; this uses the authenticated client of the adapter instead.
+     *
+     * @param message the ID of the event, which picture, and the parameters of the snapshot
+     */
+    async getEventPicture(message) {
+        const path = getEventPicturePath(message);
+        if (!this.frigateBaseUrl) {
+            throw new Error('No Frigate url set');
+        }
+        const response = await this.requestClient.get(`${this.frigateBaseUrl}${path}`, {
+            responseType: 'arraybuffer',
+        });
         return {
             data: Buffer.from(response.data).toString('base64'),
             contentType: response.headers['content-type'] || 'image/jpeg',

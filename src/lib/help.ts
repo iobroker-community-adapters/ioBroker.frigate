@@ -8,6 +8,7 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'help', write: false },
     { command: 'frigate:getCameras', write: false },
     { command: 'snapshot', write: false },
+    { command: 'frigate:getEventPicture', write: false },
     { command: 'frigate:getWebUrl', write: false },
     { command: 'restartContainer', write: true },
     { command: 'recreateContainer', write: true },
@@ -29,9 +30,15 @@ Commands (sendTo frigate.0):
   the camera; the width follows). quality (JPEG quality 1-100, default of Frigate). bbox (boolean): Frigate draws
   the boxes of the detected objects. timestamp (boolean): Frigate draws the time. Errors: {error} (invalid camera
   name, no Frigate URL set, Frigate not reachable).
+- frigate:getEventPicture {event, kind?, height?, quality?, bbox?, timestamp?, crop?}: a picture of an event of
+  the history: {data, contentType} like snapshot. event (string, required): the id of the event, e.g. from
+  <cam>.history.json. kind "snapshot" (default): the best picture of the event, height, quality, bbox and
+  timestamp as for snapshot, crop (boolean) cuts it to the object; kind "thumbnail": the small picture of the
+  list, no parameters. Errors: {error} (invalid event id, no such event or picture, Frigate not reachable).
 - frigate:getWebUrl {hostname?}: where ioBroker.web serves the cameras: {url, route, reason?}, e.g. url
-  "http://192.168.1.5:8082", route "frigate.0/"; <url>/<route><camera>/snapshot.jpg is the current picture and
-  <url>/<route><camera>/stream.mjpeg the live stream. url "" with reason disabled, noInstance, noAddress or error.
+  "http://192.168.1.5:8082", route "frigate.0/"; <url>/<route><camera>/snapshot.jpg is the current picture,
+  <url>/<route><camera>/stream.mjpeg the live stream and <url>/<route><camera>/events/<id>/clip.mp4 the clip of
+  an event. url "" with reason disabled, noInstance, noAddress or error.
   hostname = the host name the browser uses for ioBroker (picks the matching address).
 - restartContainer: restarts the Frigate Docker container (only if the adapter runs Frigate in Docker):
   {result} or {error}. recreateContainer: deletes the container and restarts the instance, which creates it
