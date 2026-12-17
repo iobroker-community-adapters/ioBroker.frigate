@@ -334,6 +334,28 @@
           "width": 400,
           "height": 250
         }
+      },
+      {
+        "manifest": "webcomponents/frigate-history.json",
+        "tag": "iob-frigate-history",
+        "name": {
+          "en": "Frigate Camera with History",
+          "de": "Frigate-Kamera mit Verlauf",
+          "ru": "Камера Frigate с историей",
+          "pt": "Câmera Frigate com histórico",
+          "nl": "Frigate-camera met geschiedenis",
+          "fr": "Caméra Frigate avec historique",
+          "it": "Telecamera Frigate con cronologia",
+          "es": "Cámara Frigate con historial",
+          "pl": "Kamera Frigate z historią",
+          "uk": "Камера Frigate з історією",
+          "zh-cn": "Frigate 摄像机与历史记录"
+        },
+        "icon": "../frigate.png",
+        "size": {
+          "width": 480,
+          "height": 400
+        }
       }
     ]
   },

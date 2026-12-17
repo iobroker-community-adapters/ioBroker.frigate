@@ -286,8 +286,9 @@ Webserver erreichbar, ohne Frigate selbst nach außen zu öffnen:
 | --- | --- |
 | `http(s)://iobroker-IP:8082/frigate.0/<kamera>/snapshot.jpg` | das aktuelle Bild als JPEG |
 | `http(s)://iobroker-IP:8082/frigate.0/<kamera>/stream.mjpeg` | fortlaufendes MJPEG, direkt in einem `<img src="...">` verwendbar |
+| `http(s)://iobroker-IP:8082/frigate.0/<kamera>/events/<Ereignis-ID>/clip.mp4` | der Clip eines Ereignisses, in einem `<video src="...">` verwendbar (auch Spulen) |
 
-Beide akzeptieren die Query-Parameter des jeweiligen Frigate-Endpunkts, z. B. `?height=480` für ein
+Die ersten beiden akzeptieren die Query-Parameter des jeweiligen Frigate-Endpunkts, z. B. `?height=480` für ein
 kleineres Bild, `?fps=5` zum Begrenzen der Bildrate des Streams oder `?bbox=1&timestamp=1`, damit
 Frigate die Objektrahmen und den Zeitstempel ins Bild zeichnet.
 
@@ -343,6 +344,36 @@ Rückfall auf Einzelbilder. Die Geräte-Oberfläche bietet weiterhin ihre eigene
 Ein Klick zeigt die Kamera vergrößert in einem Dialog der Oberfläche (720 px). Vorher sendet das Element
 das Ereignis `frigate-camera-click` mit `{ instance, camera }`; eine Oberfläche, die `preventDefault()`
 aufruft, zeigt die Kamera selbst an.
+
+#### Kamera mit Verlauf
+
+`<iob-frigate-history>` („Frigate-Kamera mit Verlauf“) zeigt das Livebild wie `<iob-frigate-live>` und
+daneben die letzten Ereignisse der Kamera: eine Leiste mit Vorschaubildern, das neueste zuerst, jeweils
+mit dem erkannten Objekt (oder dem erkannten Namen) und der Uhrzeit, einem ▶, wenn es einen Clip gibt, und
+einem roten Punkt, solange das Ereignis noch läuft. Neue Ereignisse erscheinen von selbst. Die Leiste liegt
+unter dem Bild, oder daneben, wenn die Fläche mehr als doppelt so breit wie hoch ist.
+
+Ein Klick auf ein Ereignis zeigt es in einem Dialog der Oberfläche: den Clip, oder das Standbild, wo es
+keinen gibt, mit Objekt, Wahrscheinlichkeit, Zeit, Dauer, Zonen und - falls vorhanden - der Beschreibung
+von Frigates GenAI. ‹ › und die Pfeiltasten blättern zu neueren und älteren Ereignissen. Vorher sendet das
+Element das Ereignis `frigate-event-click` mit `{ instance, camera, event }`; eine Oberfläche, die
+`preventDefault()` aufruft, zeigt das Ereignis selbst an. Ein Klick auf das Livebild vergrößert es wie oben.
+
+Die Ereignisse sind die Historie, die der Adapter von der Kamera führt (`<kamera>.history.json`); das
+Element braucht für die Liste also keine Anfrage. Wie viele es sind, steht in den Instanzeinstellungen
+(„Anzahl der letzten Ereignisse in der Historie“). Ist „Ereignis-Historie pro Kamera“ aus, kommen sie aus
+`events.history.json`, den letzten Ereignissen aller Kameras zusammen - pro Kamera also weniger. Die
+Vorschaubilder und Standbilder kommen über den Socket (Nachricht `frigate:getEventPicture`), der Clip vom
+Kamera-Proxy des Web-Adapters wie der Livestream. Wo der Clip nicht geladen werden kann - über die
+ioBroker-Cloud, ohne Web-Instanz - wird stattdessen das Standbild gezeigt.
+
+| Einstellung | |
+| --- | --- |
+| Kamera, Name, Bild, Web-Instanz, Bilder pro Sekunde | wie bei `<iob-frigate-live>` |
+| Anzahl der Ereignisse | höchstens so viele, 1 bis 50 (10) |
+| Nur diese Objekte | Labels von Frigate oder erkannte Namen, durch Komma getrennt, z. B. `person, car`; leer: alle |
+| Position der Ereignisse | automatisch, unter oder neben dem Bild |
+| Clip eines Ereignisses abspielen | aus: nur das Standbild |
 
 ### vis-Integration
 

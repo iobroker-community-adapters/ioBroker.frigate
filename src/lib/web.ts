@@ -19,6 +19,7 @@ import type { Readable } from 'node:stream';
 import type { Express, Request, Response } from 'express';
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
 import type { FrigateAdapterConfig } from '../types.js';
+import { getEventClipPath, isEventId } from './eventMedia.js';
 
 /**
  * Frigate camera names are configuration keys and never contain a slash or a dot. Anything else is
@@ -33,6 +34,9 @@ const SNAPSHOT_PARAMS = ['height', 'quality', 'bbox', 'timestamp', 'zones', 'mas
 /** Query parameters of the MJPEG endpoint `/api/<camera>` */
 const STREAM_PARAMS = ['fps', 'height', 'bbox', 'timestamp', 'zones', 'mask', 'motion'];
 
+/** Headers of the clip that the browser needs to play it and to seek in it */
+const CLIP_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag'];
+
 export default class ProxyFrigate {
     private readonly app: Express;
     private readonly adapter: ioBroker.Adapter;
@@ -44,8 +48,8 @@ export default class ProxyFrigate {
     private readonly httpsAgent = new Agent({ rejectUnauthorized: false });
 
     /**
-     * Running MJPEG streams with the response to the browser they feed, so that `unload()` can stop pulling from
-     * Frigate and let the browser know - it opens the stream again, then from the new extension
+     * Running MJPEG streams and clips with the response to the browser they feed, so that `unload()` can stop
+     * pulling from Frigate and let the browser know - it opens the stream again, then from the new extension
      */
     private readonly streams = new Map<Readable, Response>();
 
@@ -131,8 +135,12 @@ export default class ProxyFrigate {
             void this.stream(req, res);
         });
 
+        this.app.get(`${route}:camera/events/:event/clip.mp4`, (req: Request, res: Response): void => {
+            void this.clip(req, res);
+        });
+
         this.adapter.log.info(
-            `Install extension on ${route}<camera>/snapshot.jpg and ${route}<camera>/stream.mjpeg -> ${this.frigateBaseUrl}`,
+            `Install extension on ${route}<camera>/snapshot.jpg, ${route}<camera>/stream.mjpeg and ${route}<camera>/events/<id>/clip.mp4 -> ${this.frigateBaseUrl}`,
         );
     }
 
@@ -191,11 +199,16 @@ export default class ProxyFrigate {
      * GET from the Frigate API, logging in once if the token is missing or has expired.
      *
      * @param path path below the Frigate base URL, already encoded
-     * @param responseType `arraybuffer` for a snapshot, `stream` for the endless MJPEG response
+     * @param responseType `arraybuffer` for a snapshot, `stream` for the endless MJPEG response and the clip
+     * @param headers headers to pass on, e.g. the `Range` of the browser
      */
-    async get(path: string, responseType: 'arraybuffer' | 'stream'): Promise<AxiosResponse> {
+    async get(
+        path: string,
+        responseType: 'arraybuffer' | 'stream',
+        headers?: Record<string, string>,
+    ): Promise<AxiosResponse> {
         const request = (): Promise<AxiosResponse> =>
-            this.requestClient.get(`${this.frigateBaseUrl}${path}`, { responseType });
+            this.requestClient.get(`${this.frigateBaseUrl}${path}`, { responseType, headers });
 
         try {
             return await request();
@@ -283,27 +296,74 @@ export default class ProxyFrigate {
 
         try {
             const response = await this.get(`/api/${camera}${ProxyFrigate.query(req, STREAM_PARAMS)}`, 'stream');
-            const stream = response.data as Readable;
-
             res.setHeader('Content-Type', (response.headers['content-type'] as string) || 'multipart/x-mixed-replace');
             res.setHeader('Cache-Control', 'no-store, private');
-
-            this.streams.set(stream, res);
-
-            // Frigate encodes the MJPEG per client, so stop it as soon as the browser is gone
-            res.on('close', () => {
-                this.streams.delete(stream);
-                stream.destroy();
-            });
-            stream.on('error', () => {
-                this.streams.delete(stream);
-                res.end();
-            });
-
-            stream.pipe(res);
+            this.pipe(response.data as Readable, res);
         } catch (e) {
             this.fail(res, `Cannot stream "${camera}"`, e);
         }
+    }
+
+    /**
+     * The clip of an event: `/api/events/<id>/clip.mp4`, for a `<video>`. The `Range` of the browser is passed on,
+     * so that it can seek in the clip and Safari plays it at all.
+     *
+     * The camera in the route is only checked: Frigate finds the event by its ID.
+     *
+     * @param req the express request
+     * @param res the express response
+     */
+    async clip(req: Request, res: Response): Promise<void> {
+        const camera = this.cameraName(req, res);
+        if (!camera) {
+            return;
+        }
+        const event = Array.isArray(req.params.event) ? req.params.event[0] : req.params.event;
+        if (!isEventId(event)) {
+            res.status(400).send('Invalid event id');
+            return;
+        }
+
+        try {
+            const range = req.headers.range;
+            const response = await this.get(
+                getEventClipPath(event),
+                'stream',
+                typeof range === 'string' ? { Range: range } : undefined,
+            );
+            // 206 for a range
+            res.status(response.status);
+            for (const name of CLIP_HEADERS) {
+                const value = response.headers[name] as string | undefined;
+                if (value) {
+                    res.setHeader(name, value);
+                }
+            }
+            res.setHeader('Cache-Control', 'no-store, private');
+            this.pipe(response.data as Readable, res);
+        } catch (e) {
+            this.fail(res, `Cannot get the clip of event "${event}" of "${camera}"`, e);
+        }
+    }
+
+    /**
+     * Pass a response of Frigate on to the browser, and stop reading it as soon as the browser is gone: Frigate
+     * encodes the MJPEG per client, and a clip need not be read to the end when the browser seeks or closes it
+     *
+     * @param stream the body of the response of Frigate
+     * @param res the express response
+     */
+    private pipe(stream: Readable, res: Response): void {
+        this.streams.set(stream, res);
+        res.on('close', () => {
+            this.streams.delete(stream);
+            stream.destroy();
+        });
+        stream.on('error', () => {
+            this.streams.delete(stream);
+            res.end();
+        });
+        stream.pipe(res);
     }
 
     /**
@@ -317,7 +377,8 @@ export default class ProxyFrigate {
         const status = (error as { response?: { status?: number } })?.response?.status;
         this.adapter.log.debug(`${message}: ${error instanceof Error ? error.message : String(error)}`);
         if (!res.headersSent) {
-            res.status(status === 401 || status === 404 ? status : 502).send(message);
+            // 416: the browser asked for a range beyond the end of a clip
+            res.status(status === 401 || status === 404 || status === 416 ? status : 502).send(message);
         } else if (!res.writableEnded) {
             res.end();
         }

@@ -13,17 +13,17 @@ import {
     getModulePath,
     type ComponentName,
 } from './src/constants.ts';
-import { buildManifest } from './src/manifest.ts';
+import { buildManifest, type ManifestTexts } from './src/manifest.ts';
 
 /**
- * The web components `<iob-frigate-snapshot>` and `<iob-frigate-live>`: one ES module each,
- * `admin/webcomponents/frigate-snapshot.js` and `frigate-live.js`, and its manifest `<name>.json` next to it
- * (`common.webComponents`). Every host - vis-2, devices, Aura, admin - reads them from
+ * The web components `<iob-frigate-snapshot>`, `<iob-frigate-live>` and `<iob-frigate-history>`: one ES module
+ * each, `admin/webcomponents/frigate-snapshot.js`, `frigate-live.js` and `frigate-history.js`, and its manifest
+ * `<name>.json` next to it (`common.webComponents`). Every host - vis-2, devices, Aura, admin - reads them from
  * `/adapter/frigate/webcomponents/`. No module federation: the host shares nothing but the socket.
  *
- * One build per component - `vite build --mode frigate-snapshot`, `vite build --mode frigate-live`
+ * One build per component - `vite build --mode frigate-snapshot`, `--mode frigate-live`, `--mode frigate-history`
  * (`npm run build`): a host imports exactly one URL per component, so each module is one file, with the shared code
- * compiled into both. One build with two entries would move the shared code into a chunk of its own.
+ * compiled into each. One build with several entries would move the shared code into a chunk of its own.
  *
  * React is not bundled: the four React imports point at `lib/esm/react-19.js`, which web and admin serve
  * beside `adapter/`. The path is relative to the module, so a path prefix of a reverse proxy stays.
@@ -34,7 +34,8 @@ const LANGUAGES: ioBroker.Languages[] = ['en', 'de', 'ru', 'pt', 'nl', 'fr', 'it
 /** The module of each component */
 const ENTRIES: Record<ComponentName, string> = {
     'frigate-snapshot': './src/Snapshot.tsx',
-    'frigate-live': './src/Live.tsx',
+    'frigate-live': './src/Live.ts',
+    'frigate-history': './src/History.tsx',
 };
 
 function readJson<T>(path: string): T {
@@ -105,17 +106,20 @@ function manifestFile(name: ComponentName): Plugin {
         generateBundle() {
             let manifest;
             try {
-                const ioPackage = readJson<ioBroker.AdapterObject>('../io-package.json');
                 const widgetName = DEVICES_WIDGETS[name];
-                const widget = ioPackage.common.deviceWidgets?.components.find(c => c.name === widgetName);
-                if (!widget) {
-                    throw new Error(`io-package.json has no devices widget "${widgetName}"`);
+                let widget: ManifestTexts['widget'] = null;
+                if (widgetName) {
+                    const ioPackage = readJson<ioBroker.AdapterObject>('../io-package.json');
+                    const found = ioPackage.common.deviceWidgets?.components.find(c => c.name === widgetName);
+                    if (!found) {
+                        throw new Error(`io-package.json has no devices widget "${widgetName}"`);
+                    }
+                    widget = {
+                        name: translated(found.label, `the label of ${widgetName}`),
+                        description: translated(found.description, `the description of ${widgetName}`),
+                    };
                 }
-                manifest = buildManifest(name, {
-                    name: translated(widget.label, `the label of ${widgetName}`),
-                    description: translated(widget.description, `the description of ${widgetName}`),
-                    devices: devicesWord,
-                });
+                manifest = buildManifest(name, { widget, devices: devicesWord });
             } catch (e) {
                 this.error(`${getManifestFile(name)}: ${(e as Error).message}`);
             }

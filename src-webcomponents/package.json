@@ -4,7 +4,7 @@
     "version": "0.0.1",
     "type": "module",
     "scripts": {
-        "build": "vite build --mode frigate-snapshot && vite build --mode frigate-live",
+        "build": "vite build --mode frigate-snapshot && vite build --mode frigate-live && vite build --mode frigate-history",
         "check-ts": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
         "lint": "eslint -c eslint.config.mjs src"
     },

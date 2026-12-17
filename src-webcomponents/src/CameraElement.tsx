@@ -1,8 +1,10 @@
 /**
- * What `<iob-frigate-snapshot>` and `<iob-frigate-live>` share: the camera of the settings, the tile with the
- * picture and its name, and the enlarged view in a dialog of the host. The two only differ in how the pictures
- * come: `Snapshot.tsx` asks the adapter for still pictures over the socket, `Live.tsx` shows the MJPEG stream of
- * the web extension. The same split as in the devices widgets (`src-devices/src/FrigateWidgetBase.tsx`).
+ * What `<iob-frigate-snapshot>`, `<iob-frigate-live>` and `<iob-frigate-history>` share: the camera of the
+ * settings, the tile with the picture and its name, and the enlarged view in a dialog of the host. They differ in
+ * how the pictures come: `Snapshot.tsx` asks the adapter for still pictures over the socket, `LiveElement.ts` shows
+ * the MJPEG stream of the web extension. The same split as in the devices widgets
+ * (`src-devices/src/FrigateWidgetBase.tsx`). `History.tsx` puts the last events next to the live picture: it draws
+ * a tile of its own (`renderContent()`) and shows an event in a dialog of its own (`showDialog()`).
  *
  * The camera comes from one setting, an object ID below `frigate`: `frigate.<n>.<camera>` or a state below it -
  * the instance and the name of the camera are taken from it (`parseCameraId` of the devices widgets).
@@ -41,7 +43,7 @@ export type PictureView =
     /** Nothing: the tile while the enlarged view shows the stream */
     | { kind: 'none' };
 
-function CameraIcon(): JSX.Element {
+export function CameraIcon(): JSX.Element {
     return (
         <svg
             viewBox="0 0 24 24"
@@ -52,7 +54,7 @@ function CameraIcon(): JSX.Element {
     );
 }
 
-function Spinner(): JSX.Element {
+export function Spinner(): JSX.Element {
     return (
         <div className="overlay">
             <div className="spinner" />
@@ -160,7 +162,7 @@ export function Picture({ view, alt }: { view: PictureView; alt: string }): JSX.
     return <div className={`picture${empty ? ' empty' : ''}`}>{content}</div>;
 }
 
-interface TileProps {
+export interface TileProps {
     view: PictureView;
     /** The name below the picture; empty: none */
     label: string;
@@ -173,7 +175,7 @@ interface TileProps {
 }
 
 /** The tile: the picture and the name of the camera below it, like the devices widgets */
-function Tile({ view, label, alt, editMode, onOpen, word }: TileProps): JSX.Element {
+export function Tile({ view, label, alt, editMode, onOpen, word }: TileProps): JSX.Element {
     const clickable = !editMode && !!onOpen;
     const classes = ['tile'];
     if (clickable) {
@@ -210,8 +212,20 @@ function Tile({ view, label, alt, editMode, onOpen, word }: TileProps): JSX.Elem
 }
 
 /** The device of a camera: `frigate.0.<camera>` */
-function getDeviceId(camera: CameraRef): string {
+export function getDeviceId(camera: CameraRef): string {
     return `${camera.instance}.${camera.name}`;
+}
+
+/** What `showDialog()` shows */
+export interface DialogRequest {
+    /** The title of the dialog */
+    title: string;
+    /** Draws the content, again with every change of the element */
+    draw: () => JSX.Element;
+    /** The styles of the content; the ones of the enlarged camera without */
+    styles?: string;
+    /** The enlarged camera: `dialogOpen` is true while it is open */
+    camera?: boolean;
 }
 
 /**
@@ -227,8 +241,8 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
     /** For which camera and socket the pictures are delivered now; null while nothing runs */
     #running: { key: string; socket: WebComponentSocket } | null = null;
 
-    /** The open enlarged view; null while none is open */
-    #dialog: { element: HTMLElement; root: Root } | null = null;
+    /** The open dialog - the enlarged camera or what a subclass shows; null while none is open */
+    #dialog: { element: HTMLElement; root: Root; draw: () => JSX.Element; camera: boolean } | null = null;
 
     constructor() {
         super();
@@ -246,9 +260,9 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         return !!this.#running;
     }
 
-    /** Whether the enlarged view is open */
+    /** Whether the enlarged view of the camera is open - not another dialog */
     protected get dialogOpen(): boolean {
-        return !!this.#dialog;
+        return !!this.#dialog?.camera;
     }
 
     /** The language of the system, also for the subclasses */
@@ -272,7 +286,7 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         // nothing by default
     }
 
-    /** Called after the enlarged view opened or closed, see `dialogOpen` */
+    /** Called after the enlarged view of the camera opened or closed, see `dialogOpen` */
     protected onDialogToggled(): void {
         // nothing by default
     }
@@ -342,41 +356,64 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         this.syncDelivery();
     }
 
-    /** The name below the picture and the title of the enlarged view */
-    #getLabel(): string {
+    /** The name of the camera: the title of the enlarged view, and the name below the picture */
+    protected getLabel(): string {
         return this.settings.name || this.camera?.name || '';
     }
 
-    #onOpen = (): void => {
+    /** Show the camera bigger, unless the host shows it itself */
+    protected readonly openCamera = (): void => {
         const camera = this.camera;
         if (this.editMode || this.#dialog || !camera) {
             return;
         }
         // the host may show the camera itself
         if (this.emit(CAMERA_CLICK_EVENT, { instance: camera.instance, camera: camera.name })) {
-            void this.#openDialog();
+            void this.showDialog({
+                title: this.getLabel(),
+                draw: () => (
+                    <Picture
+                        view={this.getView(true)}
+                        alt={this.camera?.name || ''}
+                    />
+                ),
+                camera: true,
+            });
         }
     };
 
-    /** The enlarged view in an element dialog of the host, drawn again with every change */
-    async #openDialog(): Promise<void> {
+    /**
+     * Show something in an element dialog of the host, drawn again with every change of the element, until the
+     * user closes it. One dialog at a time: does nothing while one is open
+     *
+     * @param request what to show
+     */
+    protected async showDialog(request: DialogRequest): Promise<void> {
+        if (this.#dialog || this.editMode) {
+            return;
+        }
         const element = document.createElement('div');
         const shadow = element.attachShadow({ mode: 'open' });
         const style = document.createElement('style');
-        style.textContent = DIALOG_STYLES;
+        style.textContent = request.styles ?? DIALOG_STYLES;
         const mount = document.createElement('div');
         mount.className = 'full';
         shadow.append(style, mount);
         const root = createRoot(mount);
-        this.#dialog = { element, root };
-        this.onDialogToggled();
+        const camera = !!request.camera;
+        this.#dialog = { element, root, draw: request.draw, camera };
+        if (camera) {
+            this.onDialogToggled();
+        }
         this.render();
         try {
-            await this.openDialog({ title: this.#getLabel(), element, width: 1200 });
+            await this.openDialog({ title: request.title, element, width: 1200 });
         } finally {
             this.#dialog = null;
             root.unmount();
-            this.onDialogToggled();
+            if (camera) {
+                this.onDialogToggled();
+            }
             if (this.isConnected) {
                 this.render();
             }
@@ -392,11 +429,24 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         for (const [name, value] of Object.entries(getThemeCssVariables(this.theme))) {
             dialog.element.style.setProperty(name, value);
         }
-        dialog.root.render(
-            <Picture
-                view={this.getView(true)}
+        dialog.root.render(dialog.draw());
+    }
+
+    /**
+     * What the element shows: the tile with the picture and the name below it
+     *
+     * @param view what the place of the picture shows
+     */
+    protected renderContent(view: PictureView): JSX.Element {
+        return (
+            <Tile
+                view={view}
+                label={this.settings.showName === false ? '' : this.getLabel()}
                 alt={this.camera?.name || ''}
-            />,
+                editMode={this.editMode}
+                onOpen={this.camera ? this.openCamera : null}
+                word={this.word}
+            />
         );
     }
 
@@ -405,16 +455,7 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         this.#sync(typeof camera === 'string' ? null : camera);
 
         const view: PictureView = typeof camera === 'string' ? { kind: 'hint', text: camera } : this.getView(false);
-        this.#root.render(
-            <Tile
-                view={view}
-                label={this.settings.showName === false ? '' : this.#getLabel()}
-                alt={this.camera?.name || ''}
-                editMode={this.editMode}
-                onOpen={this.camera ? this.#onOpen : null}
-                word={this.word}
-            />,
-        );
+        this.#root.render(this.renderContent(view));
         this.#drawDialog();
     }
 }

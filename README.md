@@ -44,6 +44,7 @@ if it has an effect beyond returning information.
 -->
 ### **WORK IN PROGRESS**
 - (@GermanBluefox) The commands in `remote.*` and `notifications.*` (e.g. `pauseNotifications`) are confirmed with ack
+- (@GermanBluefox) Added the web component `iob-frigate-history` ("Frigate Camera with History"): the live picture of a camera with its last events as thumbnails; a click on an event plays its clip or shows its snapshot, with label, score, time, zones and the GenAI description. For it the adapter answers the new message `frigate:getEventPicture` (thumbnail or snapshot of an event over the socket), and the web extension serves the clip of an event at `<route><camera>/events/<id>/clip.mp4`
 
 ### 3.4.0 (2026-11-19)
 - (@GermanBluefox) Added the message "help": a description of all messages for AI agents (e.g. pi-agent), and `common.supportedMessages.help`
