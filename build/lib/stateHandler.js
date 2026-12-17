@@ -1,4 +1,16 @@
 import { ON_OFF_STATES } from './constants.js';
+/**
+ * Confirms a command with ack=true once it was handled. The handler ignores states with ack=true,
+ * so the confirmation does not run the command again.
+ */
+async function confirm(ctx, id, val) {
+    try {
+        await ctx.adapter.setStateAsync(id, val, true);
+    }
+    catch (error) {
+        ctx.adapter.log.warn(`Cannot confirm ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
 export async function handleStateChange(ctx, id, state) {
     if (!state || state.ack) {
         return;
@@ -54,9 +66,10 @@ export async function handleStateChange(ctx, id, state) {
             method: 'post',
             data: body,
         })
-            .then(response => {
+            .then(async (response) => {
             ctx.adapter.log.info(`Create event for ${cameraId} with label ${label}`);
             ctx.adapter.log.info(JSON.stringify(response.data));
+            await confirm(ctx, id, label);
         })
             .catch(error => {
             ctx.adapter.log.warn(`createEvent error from ${ctx.adapter.frigateBaseUrl}/api/events`);
@@ -84,6 +97,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${ptzTopic} ${command}`);
+                void confirm(ctx, id, state.val);
             }
         });
     }
@@ -97,6 +111,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${state.val}`);
+                void confirm(ctx, id, state.val);
             }
         });
     }
@@ -110,6 +125,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${state.val}`);
+                void confirm(ctx, id, state.val);
             }
         });
     }
@@ -123,6 +139,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${state.val}`);
+                void confirm(ctx, id, state.val);
             }
         });
     }
@@ -137,6 +154,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${val}`);
+                void confirm(ctx, id, val === 'ON');
             }
         });
     }
@@ -150,6 +168,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${val}`);
+                void confirm(ctx, id, val === 'ON');
             }
         });
     }
@@ -162,6 +181,7 @@ export async function handleStateChange(ctx, id, state) {
             }
             else {
                 ctx.adapter.log.info(`published ${topic} ${state.val}`);
+                void confirm(ctx, id, state.val);
             }
         });
     }
@@ -171,6 +191,7 @@ export async function handleStateChange(ctx, id, state) {
             .replace('pauseNotificationsForTime', 'pauseNotifications')
             .replace(`${ctx.adapter.name}.${ctx.adapter.instance}.`, '');
         await ctx.adapter.setStateAsync(pauseId, true, true);
+        await confirm(ctx, id, pauseTime);
         let deviceId = id.split('.')[2];
         if (deviceId === 'remote') {
             deviceId = 'all';
@@ -180,6 +201,16 @@ export async function handleStateChange(ctx, id, state) {
             await ctx.adapter.setState(pauseId, false, true);
             ctx.adapter.log.info('Pause All notifications ended');
         }, pauseTime * 60 * 1000);
+    }
+    else if (id.endsWith('remote.pauseNotifications')) {
+        // Read when a notification is sent
+        await confirm(ctx, id, ['true', 'on', '1'].includes(String(state.val).toLowerCase()));
+    }
+    else if (id.endsWith('remote.createEventBody') ||
+        id.endsWith('remote.notificationText') ||
+        id.endsWith('remote.notificationMinScore')) {
+        // Settings that are read when an event is created or a notification is sent
+        await confirm(ctx, id, state.val);
     }
 }
 //# sourceMappingURL=stateHandler.js.map
