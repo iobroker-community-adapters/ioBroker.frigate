@@ -299,6 +299,11 @@ Warum der Umweg über den Web-Adapter und nicht direkt die Frigate-URL:
 - ein http-Frigate in einem https-ioBroker.web wird vom Browser als Mixed Content blockiert
 - diese Routen liegen hinter der Authentifizierung von ioBroker.web, der Frigate-Port nicht
 
+Die Web-Instanz darf auf einem anderen Host laufen als die Frigate-Instanz. Dann wird eine Adresse aus den
+Einstellungen, die nur „dieser Rechner“ bedeutet - `0.0.0.0` bei Frigate in Docker, `localhost` oder
+`127.0.0.1` -, durch die Adresse des Hosts der Frigate-Instanz ersetzt, bevorzugt die in einem Netz des
+Web-Hosts. Frigate muss dann unter dieser Adresse erreichbar sein, nicht nur auf `127.0.0.1`.
+
 Zu beachten: Frigate kodiert den MJPEG-Stream für jeden Betrachter separat. Für ein dauerhaft
 laufendes Dashboard ist ein alle paar Sekunden neu geladener Snapshot die sparsamere Wahl; MJPEG
 lohnt sich für die Momente, in denen wirklich jemand hinsieht.

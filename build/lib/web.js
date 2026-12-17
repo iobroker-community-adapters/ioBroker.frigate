@@ -1,6 +1,8 @@
 import { Agent } from 'node:https';
+import { networkInterfaces } from 'node:os';
 import axios from 'axios';
 import { getEventClipPath, isEventId } from './eventMedia.js';
+import { getHostname, isLocalHostname, pickHostAddress, replaceHostname } from './frigateAddress.js';
 /**
  * Frigate camera names are configuration keys and never contain a slash or a dot. Anything else is
  * rejected instead of being passed on, so a crafted name cannot walk out of `/api/<camera>/` into
@@ -19,7 +21,10 @@ export default class ProxyFrigate {
     config;
     namespace;
     requestClient;
+    /** Seen from this host: see `locateFrigate()` */
     frigateBaseUrl;
+    /** Settles when `frigateBaseUrl` is final */
+    located;
     /** Connections to Frigate, closed by `unload()` */
     httpsAgent = new Agent({ rejectUnauthorized: false });
     /**
@@ -47,6 +52,7 @@ export default class ProxyFrigate {
             this.config.route = this.config.route.substring(1);
         }
         this.frigateBaseUrl = ProxyFrigate.buildBaseUrl(this.config);
+        this.located = this.locateFrigate(instanceSettings?.common?.host);
         this.requestClient = axios.create({
             withCredentials: true,
             headers: { 'User-Agent': 'ioBroker.frigate', accept: '*/*' },
@@ -88,7 +94,39 @@ export default class ProxyFrigate {
         this.app.get(`${route}:camera/events/:event/clip.mp4`, (req, res) => {
             void this.clip(req, res);
         });
-        this.adapter.log.info(`Install extension on ${route}<camera>/snapshot.jpg, ${route}<camera>/stream.mjpeg and ${route}<camera>/events/<id>/clip.mp4 -> ${this.frigateBaseUrl}`);
+        void this.located.then(() => this.adapter.log.info(`Install extension on ${route}<camera>/snapshot.jpg, ${route}<camera>/stream.mjpeg and ${route}<camera>/events/<id>/clip.mp4 -> ${this.frigateBaseUrl}`));
+    }
+    /**
+     * Make the Frigate address of the settings usable from the host of ioBroker.web.
+     *
+     * The address is meant for the host of the frigate instance: Docker publishes Frigate on 0.0.0.0, and a
+     * Frigate next to ioBroker is usually at localhost. Where web runs on another host of a multihost system, such
+     * an address names the wrong machine, so it is replaced by the address of the instance's host that this host
+     * reaches. Frigate has to be published there, not only on 127.0.0.1.
+     *
+     * @param frigateHost the host of the frigate instance
+     */
+    async locateFrigate(frigateHost) {
+        const ownHost = this.adapter.host;
+        const hostname = getHostname(this.frigateBaseUrl);
+        if (!frigateHost || !ownHost || frigateHost === ownHost || hostname === null || !isLocalHostname(hostname)) {
+            return;
+        }
+        try {
+            const host = await this.adapter.getForeignObjectAsync(`system.host.${frigateHost}`);
+            const address = host?.type === 'host'
+                ? pickHostAddress(host.native?.hardware?.networkInterfaces, host.common?.address, networkInterfaces())
+                : '';
+            if (!address) {
+                this.adapter.log.warn(`${this.namespace} runs on host "${frigateHost}", but its address is unknown: ${this.frigateBaseUrl} is used on "${ownHost}"`);
+                return;
+            }
+            this.frigateBaseUrl = replaceHostname(this.frigateBaseUrl, address);
+            this.adapter.log.info(`${this.namespace} runs on host "${frigateHost}": Frigate at ${hostname} there is ${address} from "${ownHost}"`);
+        }
+        catch (e) {
+            this.adapter.log.warn(`Cannot read the address of host "${frigateHost}" for ${this.namespace}: ${e}`);
+        }
     }
     unload() {
         for (const [stream, res] of this.streams) {
@@ -114,6 +152,7 @@ export default class ProxyFrigate {
         // Collapse concurrent logins into one request
         this.loginPromise ||= (async () => {
             try {
+                await this.located;
                 const response = await this.requestClient.post(`${this.frigateBaseUrl}/api/login`, {
                     user: this.config.frigateUsername,
                     password: this.config.frigatePassword,
@@ -148,6 +187,7 @@ export default class ProxyFrigate {
      */
     async get(path, responseType, headers) {
         const request = () => this.requestClient.get(`${this.frigateBaseUrl}${path}`, { responseType, headers });
+        await this.located;
         try {
             return await request();
         }

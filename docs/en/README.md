@@ -299,6 +299,11 @@ Why go through the web adapter instead of using the Frigate URL directly:
 - an http Frigate inside an https ioBroker.web is blocked by the browser as mixed content
 - these routes are covered by the ioBroker.web authentication, Frigate's own port is not
 
+The web instance may run on another host than the frigate instance. Then an address in the settings that
+only means "this machine" - `0.0.0.0` of Frigate in Docker, `localhost` or `127.0.0.1` - is replaced by the
+address of the frigate instance's host, preferably the one in a network of the web host. Frigate must
+then be reachable on that address, not only on `127.0.0.1`.
+
 Note that Frigate encodes the MJPEG stream separately for every viewer. For a permanent dashboard
 prefer a snapshot that is reloaded every few seconds and keep MJPEG for the moments when somebody is
 really watching.
