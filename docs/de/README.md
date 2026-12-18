@@ -339,7 +339,7 @@ Rückfall auf Einzelbilder. Die Geräte-Oberfläche bietet weiterhin ihre eigene
 
 | Einstellung | |
 | --- | --- |
-| Kamera | das Gerät der Kamera, z. B. `frigate.0.einfahrt`; die Instanz ergibt sich daraus |
+| Kamera | eine Liste der Kameras aller frigate-Instanzen, die `frigate.0` liefert (`frigate:getCameras` mit `{ ids: true }`); gespeichert wird das Gerät der Kamera, z. B. `frigate.0.einfahrt`, die Instanz ergibt sich daraus |
 | Namen anzeigen, Name | der Name unter dem Bild; leer: der Name der Kamera |
 | Bildhöhe | die Höhe, auf die Frigate das Bild der Kachel verkleinert, 240 bis 1080 px (480) |
 | Objektrahmen / Zeitstempel einzeichnen | lässt Frigate sie ins Bild zeichnen |

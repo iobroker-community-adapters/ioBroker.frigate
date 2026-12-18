@@ -16,6 +16,7 @@ import type { FrigateAdapterConfig, FrigateDockerManager, FrigateMessage, WebUrl
 import { createFrigateConfigFile } from './lib/utils.js';
 import { COMMANDS, HELP } from './lib/help.js';
 import { getEventPicturePath, type EventPictureRequest } from './lib/eventMedia.js';
+import { getCameraIdOptions, getCameraNameOptions, type CameraDevice } from './lib/cameraList.js';
 import Json2iob from './lib/json2iob.js';
 import { handleMqttMessage, type MessageHandlerContext } from './lib/messageHandler.js';
 import { prepareEventNotification, sendNotification, type NotificationContext } from './lib/notifications.js';
@@ -1052,45 +1053,43 @@ class FrigateAdapter extends Adapter {
     }
 
     /**
-     * Answer the camera drop-down of the device widgets, see `frigate:getCameras` in src-devices.
+     * Answer the camera drop-down of the device widgets (see `frigate:getCameras` in src-devices) and of the web
+     * components (`src-webcomponents/src/manifest.ts`, with `{ ids: true }`).
      *
      * The reply is the `{ value, label }` array a jsonConfig `selectSendTo` control expects. Three
      * sources are merged, because none of them alone covers every state the adapter can be in:
      * the cameras Frigate reported at startup, the cameras configured for the Docker container (which
      * exist before Frigate has ever answered), and the camera devices left in the object DB.
      *
+     * Without a message the values are the Frigate names of the cameras of this instance. With `{ ids: true }`
+     * they are the devices of the cameras of all instances, `frigate.<n>.<camera>`: a web component has no
+     * instance setting and asks `frigate.0`, and it stored such an ID before it had the drop-down.
+     *
      * @param obj the 'frigate:getCameras' message
      */
     private async sendCameraList(obj: ioBroker.Message): Promise<void> {
-        const cameras = new Set<string>();
-
-        for (const name of this.deviceArray) {
-            if (name) {
-                cameras.add(name);
-            }
-        }
+        const own = new Set<string>(this.deviceArray);
 
         for (const camera of this.config.dockerFrigate?.cameras || []) {
             if (camera?.name) {
-                cameras.add(camera.name);
+                own.add(camera.name);
             }
         }
 
+        const message = obj.message as { ids?: unknown } | null | undefined;
+        const ids = !!message && typeof message === 'object' && message.ids === true;
+
+        let devices: CameraDevice[] = [];
         try {
-            // Zones are devices at the very same level, so cameras are told apart by the name that
-            // createCameraDevices() gives them ("Camera <key>" vs. the zones' "Zone <key>").
-            const devices = await this.getDevicesAsync();
-            for (const device of devices || []) {
-                const name = typeof device.common?.name === 'string' ? device.common.name : '';
-                if (name.startsWith('Camera ')) {
-                    cameras.add(device._id.substring(this.namespace.length + 1));
-                }
-            }
+            const objects = await this.getForeignObjectsAsync(ids ? 'frigate.*' : `${this.namespace}.*`, 'device');
+            devices = Object.values(objects || {}).map(device => ({ id: device._id, name: device.common?.name }));
         } catch (error) {
             this.log.warn(`Cannot read the camera devices: ${error instanceof Error ? error.message : String(error)}`);
         }
 
-        const list = [...cameras].sort((a, b) => a.localeCompare(b)).map(name => ({ value: name, label: name }));
+        const list = ids
+            ? getCameraIdOptions(this.namespace, own, devices)
+            : getCameraNameOptions(this.namespace, own, devices);
         this.log.debug(`Reporting ${list.length} camera(s) to ${obj.from}`);
 
         if (obj.callback) {

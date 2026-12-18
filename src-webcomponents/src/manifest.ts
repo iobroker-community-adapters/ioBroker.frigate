@@ -72,17 +72,18 @@ const OWN_TEXTS: Partial<Record<ComponentName, { name: WebComponentText; descrip
 };
 
 const CAMERA_HELP: WebComponentText = {
-    en: 'The device of the camera: frigate.0.<camera>',
-    de: 'Das Gerät der Kamera: frigate.0.<Kamera>',
-    ru: 'Устройство камеры: frigate.0.<камера>',
-    pt: 'O dispositivo da câmera: frigate.0.<câmera>',
-    nl: 'Het apparaat van de camera: frigate.0.<camera>',
-    fr: "L'appareil de la caméra : frigate.0.<caméra>",
-    it: 'Il dispositivo della telecamera: frigate.0.<telecamera>',
-    es: 'El dispositivo de la cámara: frigate.0.<cámara>',
-    pl: 'Urządzenie kamery: frigate.0.<kamera>',
-    uk: 'Пристрій камери: frigate.0.<камера>',
-    'zh-cn': '摄像机的设备：frigate.0.<摄像机>',
+    en: 'The list comes from frigate.0 and holds the cameras of all frigate instances. If it stays empty, frigate.0 is not running or does not know any cameras yet.',
+    de: 'Die Liste kommt von frigate.0 und enthält die Kameras aller frigate-Instanzen. Bleibt sie leer, läuft frigate.0 nicht oder kennt noch keine Kameras.',
+    ru: 'Список приходит от frigate.0 и содержит камеры всех экземпляров frigate. Если он остаётся пустым, frigate.0 не запущен или пока не знает ни одной камеры.',
+    pt: 'A lista vem de frigate.0 e contém as câmeras de todas as instâncias frigate. Se ficar vazia, frigate.0 não está em execução ou ainda não conhece nenhuma câmera.',
+    nl: "De lijst komt van frigate.0 en bevat de camera's van alle frigate-instanties. Blijft deze leeg, dan draait frigate.0 niet of kent nog geen camera's.",
+    fr: "La liste provient de frigate.0 et contient les caméras de toutes les instances frigate. Si elle reste vide, frigate.0 n'est pas démarré ou ne connaît encore aucune caméra.",
+    it: "L'elenco proviene da frigate.0 e contiene le telecamere di tutte le istanze frigate. Se rimane vuoto, frigate.0 non è in esecuzione o non conosce ancora alcuna telecamera.",
+    es: 'La lista proviene de frigate.0 y contiene las cámaras de todas las instancias frigate. Si permanece vacía, frigate.0 no está en ejecución o aún no conoce ninguna cámara.',
+    pl: 'Lista pochodzi z frigate.0 i zawiera kamery wszystkich instancji frigate. Jeśli pozostaje pusta, frigate.0 nie działa lub nie zna jeszcze żadnych kamer.',
+    uk: 'Список надходить від frigate.0 і містить камери всіх екземплярів frigate. Якщо він залишається порожнім, frigate.0 не запущено або він ще не знає жодної камери.',
+    'zh-cn':
+        '列表来自 frigate.0，包含所有 frigate 实例的摄像机。如果一直为空，说明 frigate.0 未运行或尚未发现任何摄像机。',
 };
 
 const SHOW_NAME: WebComponentText = {
@@ -315,11 +316,12 @@ const CLIPS_HELP: WebComponentText = {
 function cameraItems(devices: ManifestTexts['devices']): Record<string, WebComponentSetting> {
     return {
         camera: {
-            type: 'objectId',
-            // cameras are devices right below the instance: frigate.0.<camera>
-            types: 'device',
-            // every instance of the adapter; the element takes the instance from the ID
-            root: 'frigate',
+            // a drop-down of the cameras: the host asks frigate.0 (`frigate:getCameras` in src/main.ts). The
+            // value is the device of the camera, frigate.<n>.<camera>, of every instance - the object ID the
+            // field held before, so a tile keeps its camera; the element takes the instance from it
+            type: 'selectSendTo',
+            command: 'frigate:getCameras',
+            data: { ids: true },
             label: devices('frigate_camera'),
             help: CAMERA_HELP,
         },

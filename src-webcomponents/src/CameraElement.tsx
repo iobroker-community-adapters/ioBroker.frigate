@@ -6,8 +6,9 @@
  * (`src-devices/src/FrigateWidgetBase.tsx`). `History.tsx` puts the last events next to the live picture: it draws
  * a tile of its own (`renderContent()`) and shows an event in a dialog of its own (`showDialog()`).
  *
- * The camera comes from one setting, an object ID below `frigate`: `frigate.<n>.<camera>` or a state below it -
- * the instance and the name of the camera are taken from it (`parseCameraId` of the devices widgets).
+ * The camera comes from one setting, the device of the camera `frigate.<n>.<camera>` - chosen from the list the
+ * instance gives (`frigate:getCameras` with `ids`), or an object ID of older versions, which may also be a state
+ * below it. The instance and the name of the camera are taken from it (`parseCameraId` of the devices widgets).
  */
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

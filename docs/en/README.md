@@ -339,7 +339,7 @@ same fallback to single pictures. Devices keeps offering its own widgets instead
 
 | Setting | |
 | --- | --- |
-| Camera | the camera device, e.g. `frigate.0.driveway`; the instance is taken from it |
+| Camera | a list of the cameras of all frigate instances, asked from `frigate.0` (`frigate:getCameras` with `{ ids: true }`); it stores the device of the camera, e.g. `frigate.0.driveway`, and the instance is taken from it |
 | Show name, Name | the name below the picture; empty: the name of the camera |
 | Picture height | the height Frigate scales the picture of the tile to, 240 to 1080 px (480) |
 | Draw detection boxes, Draw timestamp | let Frigate draw them into the picture |
