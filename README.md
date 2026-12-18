@@ -42,7 +42,7 @@ if it has an effect beyond returning information.
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.7.0 (2026-12-18)
 - (@GermanBluefox) `iob-frigate-history`: a click on the tile opens a big dialog with the live picture and the strip of the events below it, where an event is chosen and shown in the place of the live picture (clip or snapshot, ‹ › and the arrow keys go through the events and back to live). The events on the tile are an overview only, as they are too small to choose from; the click sends `frigate-camera-click` like the other components instead of `frigate-event-click`
 
 ### 3.6.0 (2026-12-18)
@@ -62,9 +62,6 @@ if it has an effect beyond returning information.
 
 ### 3.3.0 (2026-11-08)
 - (@GermanBluefox) Added the web components `iob-frigate-snapshot` and `iob-frigate-live` - the devices widgets "Frigate Snapshot" and "Frigate Live" for Aura and other hosts (`common.webComponents`). The names of the devices widgets are translated now
-
-### 3.2.6 (2026-11-06)
-- (@GermanBluefox) `thumbnail` in the event history (`events.history.*`, `<camera>.history.*`, `events.history.json`) was the broken picture `data:image/jpeg;base64,null` with Frigate 0.14 and newer: Frigate keeps the thumbnails as files since then and no longer sends them with the events. It is now the address of the thumbnail (`http://<frigate>/api/events/<id>/thumbnail.jpg`), like `websnap` and `webclip`. Older Frigate versions that still send the picture keep it as before
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
