@@ -42,6 +42,9 @@ if it has an effect beyond returning information.
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) The web components choose the camera from a list instead of an object ID: `frigate:getCameras` with `{ ids: true }` gives the cameras of all instances by their device, so tiles that are set up already keep their camera
+
 ### 3.5.0 (2026-12-17)
 - (@GermanBluefox) The commands in `remote.*` and `notifications.*` (e.g. `pauseNotifications`) are confirmed with ack
 - (@GermanBluefox) Added the web component `iob-frigate-history` ("Frigate Camera with History"): the live picture of a camera with its last events as thumbnails; a click on an event plays its clip or shows its snapshot, with label, score, time, zones and the GenAI description. For it the adapter answers the new message `frigate:getEventPicture` (thumbnail or snapshot of an event over the socket), and the web extension serves the clip of an event at `<route><camera>/events/<id>/clip.mp4`

@@ -23,7 +23,9 @@ snapshots per camera, and gives the current picture of a camera. An agent can lo
 was detected where and when, and switch these functions on the user's request.
 
 Commands (sendTo frigate.0):
-- frigate:getCameras: the cameras: [{value, label}], both the Frigate name of the camera (e.g. "driveway").
+- frigate:getCameras {ids?}: the cameras of this instance: [{value, label}], both the Frigate name of the camera
+  (e.g. "driveway"). ids true: the cameras of all frigate instances, value = the device (e.g.
+  "frigate.0.driveway"), label = the name, with the instance in brackets if there is more than one.
 - snapshot {camera, height?, quality?, bbox?, timestamp?} (or just the camera name as a string): the current
   frame of a camera from Frigate: {data, contentType}; data = the JPEG as base64 (no "data:" prefix).
   camera (string, required): the Frigate name (letters, digits, _ and -). height (pixels, default the size of
