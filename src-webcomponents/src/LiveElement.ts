@@ -113,9 +113,15 @@ export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> e
         this.#web = NO_WEB;
     }
 
-    /** Keep the poller running exactly as long as the pictures come over the socket */
+    /** True while nothing shows the live picture, e.g. the dialog of `<iob-frigate-history>` shows an event */
+    // eslint-disable-next-line class-methods-use-this
+    protected get livePaused(): boolean {
+        return false;
+    }
+
+    /** Keep the poller running exactly as long as the pictures come over the socket and somebody shows them */
     protected override syncDelivery(): void {
-        const wanted = this.isRunning && this.#useSocket();
+        const wanted = this.isRunning && this.#useSocket() && !this.livePaused;
         if (wanted !== this.#polling) {
             this.#polling = wanted;
             if (wanted) {

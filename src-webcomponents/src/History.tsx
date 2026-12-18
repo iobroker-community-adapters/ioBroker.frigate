@@ -6,16 +6,19 @@
  * it shows the element. The host sets `socket` and `settings`, and if it has them `theme`, `editMode` and `dialogs`.
  *
  * - The live picture is the one of `<iob-frigate-live>` (`LiveElement.ts`): the MJPEG stream of the web extension,
- *   single pictures over the socket where there is none. A click shows it bigger.
+ *   single pictures over the socket where there is none.
  * - The events are the history the adapter keeps of the camera, `<camera>.history.json` - so they come without a
  *   request and follow every new event. Where the adapter keeps no history per camera (setting "Event history per
  *   camera" off), they are taken from `events.history.json`, the history of all cameras.
  * - The thumbnails and the snapshot of an event come over the socket (`frigate:getEventPicture`), the clip from the
  *   web extension (`<route><camera>/events/<id>/clip.mp4`), like the stream.
  *
- * A click on an event first sends `frigate-event-click` with `{ instance, camera, event }`; a host that calls
- * `preventDefault()` shows the event itself. Otherwise it is shown in a dialog of the host: the clip, or the
- * snapshot where there is none or it does not load (behind the cloud, without a web instance).
+ * On the tile the events are an overview only: they are too small to choose one. A click anywhere on the tile first
+ * sends `frigate-camera-click` with `{ instance, camera }`, like the other components; a host that calls
+ * `preventDefault()` shows the camera itself. Otherwise a dialog of the host opens: the live picture big, below it
+ * the strip of the events with "Live" first. A click on an event, or the arrows, show it in the place of the live
+ * picture: the clip, or the snapshot where there is none or it does not load (behind the cloud, without a web
+ * instance). While an event is shown, no live picture is fetched.
  *
  * React is not in the module: it comes from `lib/esm/react-19.js` beside `adapter/`, see `vite.config.ts`.
  */
@@ -24,7 +27,7 @@ import { useEffect, useRef, type JSX, type KeyboardEvent } from 'react';
 import { defineWebComponent } from '@iobroker/web-components/element';
 
 import { parseCameraId, type CameraRef } from '../../src-devices/src/frigateCommon';
-import { CameraIcon, getDeviceId, Spinner, type PictureView } from './CameraElement';
+import { CAMERA_CLICK_EVENT, CameraIcon, getDeviceId, Picture, Spinner, Tile, type PictureView } from './CameraElement';
 import {
     EVENT_HEIGHT,
     getHistoryPosition,
@@ -50,10 +53,7 @@ import {
 } from './events';
 import type { Word } from './i18n';
 import { FrigateLiveElement } from './LiveElement';
-import { getHistoryStyles, HISTORY_DIALOG_STYLES } from './styles';
-
-/** The event a click on an event sends first; a host that answers it shows the event itself */
-export const EVENT_CLICK_EVENT = 'frigate-event-click';
+import { getHistoryStyles, getHistoryViewerStyles } from './styles';
 
 /** A triangle: the event has a clip */
 const PLAY_PATH = 'M8 5v14l11-7z';
@@ -123,12 +123,14 @@ interface EventCardProps {
     picture: EventPicture;
     lang: string;
     word: Word;
-    editMode: boolean;
-    onOpen: (event: FrigateEvent) => void;
+    /** In the dialog: the chosen one */
+    selected?: boolean;
+    /** In the dialog: choose it. Without, on the tile, it is no button: the whole tile is one */
+    onSelect?: () => void;
 }
 
-/** An event in the strip: its thumbnail, what and when */
-function EventCard({ event, picture, lang, word, editMode, onOpen }: EventCardProps): JSX.Element {
+/** An event in a strip: its thumbnail, what and when */
+function EventCard({ event, picture, lang, word, selected, onSelect }: EventCardProps): JSX.Element {
     let content: JSX.Element;
     if (picture && 'src' in picture) {
         content = (
@@ -143,14 +145,8 @@ function EventCard({ event, picture, lang, word, editMode, onOpen }: EventCardPr
     } else {
         content = <div className="spinner" />;
     }
-    return (
-        <button
-            type="button"
-            className="event"
-            title={describe(event, lang, word)}
-            tabIndex={editMode ? -1 : 0}
-            onClick={editMode ? undefined : () => onOpen(event)}
-        >
+    const inner = (
+        <>
             {content}
             {event.has_clip ? (
                 <Icon
@@ -163,6 +159,27 @@ function EventCard({ event, picture, lang, word, editMode, onOpen }: EventCardPr
                 <span className="what">{getName(event)}</span>
                 <span className="when">{formatEventTime(event.start_time, lang)}</span>
             </span>
+        </>
+    );
+    if (!onSelect) {
+        return (
+            <div
+                className="event"
+                title={describe(event, lang, word)}
+            >
+                {inner}
+            </div>
+        );
+    }
+    return (
+        <button
+            type="button"
+            className={`event${selected ? ' selected' : ''}`}
+            title={describe(event, lang, word)}
+            aria-pressed={!!selected}
+            onClick={onSelect}
+        >
+            {inner}
         </button>
     );
 }
@@ -176,10 +193,14 @@ interface HistoryTileProps {
     lang: string;
     word: Word;
     editMode: boolean;
-    onOpen: (event: FrigateEvent) => void;
+    /** Open the dialog */
+    onOpen: () => void;
 }
 
-/** The tile of the camera, and the strip of the events below it or beside it */
+/**
+ * The tile of the camera, and the strip of the events below it or beside it - as an overview only: the whole tile
+ * is one button that opens the dialog, where the events are big enough to choose from
+ */
 function HistoryTile({
     tile,
     history,
@@ -205,11 +226,7 @@ function HistoryTile({
         );
     } else {
         events = (
-            <div
-                className="events"
-                role="group"
-                aria-label={word('events')}
-            >
+            <div className="events">
                 {history.events.map(event => (
                     <EventCard
                         key={event.id}
@@ -217,48 +234,104 @@ function HistoryTile({
                         picture={getThumbnail(event)}
                         lang={lang}
                         word={word}
-                        editMode={editMode}
-                        onOpen={onOpen}
                     />
                 ))}
             </div>
         );
     }
+    const classes = ['history', `pos-${position}`, editMode ? 'edit' : 'clickable'];
     return (
-        <div className={`history pos-${position}${editMode ? ' edit' : ''}`}>
+        <div
+            className={classes.join(' ')}
+            role={editMode ? undefined : 'button'}
+            tabIndex={editMode ? undefined : 0}
+            title={editMode ? undefined : word('openHistory')}
+            onClick={editMode ? undefined : onOpen}
+            onKeyDown={
+                editMode
+                    ? undefined
+                    : (e: KeyboardEvent) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onOpen();
+                          }
+                      }
+            }
+        >
             <div className="live">{tile}</div>
             {events}
         </div>
     );
 }
 
-interface EventViewProps {
-    event: FrigateEvent;
-    /** The address of the clip; null: the snapshot instead */
+interface ViewerProps {
+    /** The live picture, shown while no event is chosen */
+    live: JSX.Element;
+    history: History;
+    /** The chosen event; null: live */
+    event: FrigateEvent | null;
+    /** The address of the clip of the chosen event; null: its snapshot instead */
     clip: string | null;
-    /** The snapshot, or the thumbnail while it loads */
+    /** The snapshot of the chosen event, or its thumbnail while it loads */
     picture: EventPicture;
+    getThumbnail: (event: FrigateEvent) => EventPicture;
     onClipFail: () => void;
-    /** null: there is none */
-    onNewer: (() => void) | null;
-    onOlder: (() => void) | null;
+    /** Choose an event, or null for live */
+    onSelect: (event: FrigateEvent | null) => void;
     lang: string;
     word: Word;
 }
 
-/** An event in the dialog: its clip or snapshot, what and when, and the arrows to the next ones */
-function EventView({ event, clip, picture, onClipFail, onNewer, onOlder, lang, word }: EventViewProps): JSX.Element {
+/**
+ * The dialog: the live picture or the chosen event as big as the dialog allows - its clip or snapshot -, below it
+ * what and when with the arrows, and the strip of the events with "Live" first
+ */
+function Viewer({
+    live,
+    history,
+    event,
+    clip,
+    picture,
+    getThumbnail,
+    onClipFail,
+    onSelect,
+    lang,
+    word,
+}: ViewerProps): JSX.Element {
     const ref = useRef<HTMLDivElement>(null);
+    const stripRef = useRef<HTMLDivElement>(null);
 
-    // the arrow keys go to the next events: the content takes the focus - once the host has put it into its dialog
+    // the arrow keys go through the events: the content takes the focus - once the host has put it into its dialog
     useEffect(() => {
         const timer = setTimeout(() => ref.current?.focus({ preventScroll: true }), 100);
         return () => clearTimeout(timer);
     }, []);
 
+    // the chosen one stays in sight in the strip, also when it was chosen with the keys
+    const selectedId = event?.id ?? '';
+    useEffect(() => {
+        stripRef.current
+            ?.querySelector('.selected')
+            ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    }, [selectedId]);
+
+    const events = history.kind === 'events' ? history.events : [];
+    const index = event ? events.findIndex(item => item.id === event.id) : -1;
+    // to the left: the newer event, from the newest one to live; an event that left the list goes back to live
+    const newer: { to: FrigateEvent | null } | null = event ? { to: index > 0 ? events[index - 1] : null } : null;
+    // to the right: the older one; from live the newest
+    let older: FrigateEvent | null = null;
+    if (!event) {
+        older = events[0] || null;
+    } else if (index >= 0 && index < events.length - 1) {
+        older = events[index + 1];
+    }
+
     let media: JSX.Element;
     const src = picture && 'src' in picture ? picture.src : undefined;
-    if (clip) {
+    if (!event) {
+        media = live;
+    } else if (clip) {
         media = (
             <video
                 // another event is another video
@@ -290,64 +363,121 @@ function EventView({ event, clip, picture, onClipFail, onNewer, onOlder, lang, w
         media = <Spinner />;
     }
 
-    const sub = getSubLabel(event);
-    const zones = event.zones?.length ? event.zones.join(', ') : '';
-    const info = [
-        formatEventTime(event.start_time, lang, true),
-        isRunning(event) ? '' : formatDuration(event),
-        zones,
-    ].filter(Boolean);
+    let details: JSX.Element;
+    if (event) {
+        const sub = getSubLabel(event);
+        const zones = event.zones?.length ? event.zones.join(', ') : '';
+        const info = [
+            formatEventTime(event.start_time, lang, true),
+            isRunning(event) ? '' : formatDuration(event),
+            zones,
+        ].filter(Boolean);
+        details = (
+            <div className="details">
+                <div className="what">
+                    <span>{sub ? `${getLabel(event)}: ${sub}` : getLabel(event)}</span>
+                    {formatScore(event) ? <span className="score">{formatScore(event)}</span> : null}
+                    {isRunning(event) ? <span className="running-text">{word('inProgress')}</span> : null}
+                </div>
+                <div className="info">{info.join(' · ')}</div>
+                {event.data?.description ? <div className="description">{event.data.description}</div> : null}
+            </div>
+        );
+    } else {
+        details = (
+            <div className="details">
+                <div className="what">
+                    <span className="live-dot" />
+                    <span>{word('live')}</span>
+                </div>
+            </div>
+        );
+    }
 
+    let list: JSX.Element | JSX.Element[] | null = null;
+    if (events.length) {
+        list = events.map(item => (
+            <EventCard
+                key={item.id}
+                event={item}
+                picture={getThumbnail(item)}
+                lang={lang}
+                word={word}
+                selected={item.id === event?.id}
+                onSelect={() => onSelect(item)}
+            />
+        ));
+    } else if (history.kind !== 'loading') {
+        list = <span className="note">{word(history.kind === 'none' ? 'noHistory' : 'noEvents')}</span>;
+    }
+
+    const newerLabel = newer && newer.to === null ? word('live') : word('newer');
     return (
         <div
             ref={ref}
-            className="event-view"
+            className="viewer"
             tabIndex={-1}
             onKeyDown={(e: KeyboardEvent) => {
                 // the arrow keys of a video seek in it
                 if ((e.target as HTMLElement).tagName === 'VIDEO') {
                     return;
                 }
-                if (e.key === 'ArrowLeft' && onNewer) {
+                let target: FrigateEvent | null | undefined;
+                if (e.key === 'ArrowLeft' && newer) {
+                    target = newer.to;
+                } else if (e.key === 'ArrowRight' && older) {
+                    target = older;
+                } else if (e.key === 'Home' && event) {
+                    target = null;
+                } else if (e.key === 'End' && events.length) {
+                    target = events[events.length - 1];
+                }
+                if (target !== undefined) {
                     e.preventDefault();
-                    onNewer();
-                } else if (e.key === 'ArrowRight' && onOlder) {
-                    e.preventDefault();
-                    onOlder();
+                    onSelect(target);
                 }
             }}
         >
-            <div className={`media${clip || src ? '' : ' empty'}`}>{media}</div>
+            <div className="stage">{media}</div>
             <div className="meta">
                 <button
                     type="button"
                     className="nav"
-                    disabled={!onNewer}
-                    title={word('newer')}
-                    aria-label={word('newer')}
-                    onClick={onNewer || undefined}
+                    disabled={!newer}
+                    title={newerLabel}
+                    aria-label={newerLabel}
+                    onClick={newer ? () => onSelect(newer.to) : undefined}
                 >
                     <Icon path={NEWER_PATH} />
                 </button>
-                <div className="details">
-                    <div className="what">
-                        {sub ? `${getLabel(event)}: ${sub}` : getLabel(event)}
-                        {formatScore(event) ? <span className="score">{formatScore(event)}</span> : null}
-                        {isRunning(event) ? <span className="running-text">{word('inProgress')}</span> : null}
-                    </div>
-                    <div className="info">{info.join(' · ')}</div>
-                    {event.data?.description ? <div className="description">{event.data.description}</div> : null}
-                </div>
+                {details}
                 <button
                     type="button"
                     className="nav"
-                    disabled={!onOlder}
+                    disabled={!older}
                     title={word('older')}
                     aria-label={word('older')}
-                    onClick={onOlder || undefined}
+                    onClick={older ? () => onSelect(older) : undefined}
                 >
                     <Icon path={OLDER_PATH} />
                 </button>
+            </div>
+            <div
+                ref={stripRef}
+                className="strip"
+                role="group"
+                aria-label={word('events')}
+            >
+                <button
+                    type="button"
+                    className={`event live${event ? '' : ' selected'}`}
+                    aria-pressed={!event}
+                    onClick={() => onSelect(null)}
+                >
+                    <span className="live-dot" />
+                    <span>{word('live')}</span>
+                </button>
+                {list}
             </div>
         </div>
     );
@@ -371,8 +501,11 @@ class FrigateHistoryElement extends FrigateLiveElement<HistorySettings> {
     /** The events of the last JSON, so that it is parsed once per change */
     #parsed: { json: string; events: FrigateEvent[] } | null = null;
 
-    /** The event in the dialog; null while none is shown */
-    #shown: FrigateEvent | null = null;
+    /** Whether the dialog is open */
+    #viewerOpen = false;
+
+    /** The event the dialog shows; null: the live picture */
+    #selected: FrigateEvent | null = null;
 
     /** The events whose clip did not load: their snapshot instead */
     readonly #clipFailed = new Set<string>();
@@ -383,6 +516,11 @@ class FrigateHistoryElement extends FrigateLiveElement<HistorySettings> {
         const style = document.createElement('style');
         style.textContent = getHistoryStyles();
         this.shadowRoot!.append(style);
+    }
+
+    /** No live pictures over the socket while the dialog shows an event: nothing shows them then */
+    protected override get livePaused(): boolean {
+        return this.#viewerOpen && !!this.#selected;
     }
 
     /** The events of another camera or from another socket are other ones */
@@ -464,79 +602,94 @@ class FrigateHistoryElement extends FrigateLiveElement<HistorySettings> {
         });
     };
 
-    #onOpenEvent = (event: FrigateEvent): void => {
+    /**
+     * Open the dialog with the live picture and the events, unless the host shows the camera itself. The tile is too
+     * small to choose an event: that happens in the dialog
+     */
+    #openViewer = (): void => {
         const camera = this.camera;
-        if (this.editMode || !camera || this.#shown || this.dialogOpen) {
+        if (this.editMode || !camera || this.#viewerOpen || this.dialogOpen) {
             return;
         }
-        // the host may show the event itself
-        if (!this.emit(EVENT_CLICK_EVENT, { instance: camera.instance, camera: camera.name, event: event.id })) {
+        // the host may show the camera itself
+        if (!this.emit(CAMERA_CLICK_EVENT, { instance: camera.instance, camera: camera.name })) {
             return;
         }
-        this.#shown = event;
+        this.#viewerOpen = true;
+        this.#selected = null;
         void this.showDialog({
             title: this.getLabel(),
-            styles: HISTORY_DIALOG_STYLES,
-            draw: () => this.#drawEvent(),
+            styles: getHistoryViewerStyles(),
+            draw: () => this.#drawViewer(),
+            // the live picture of the dialog is the big one, and the tile behind it holds no stream meanwhile
+            camera: true,
         }).finally(() => {
-            this.#shown = null;
+            this.#viewerOpen = false;
+            this.#selected = null;
+            if (this.isConnected) {
+                this.render();
+            }
         });
     };
 
-    #show(event: FrigateEvent): void {
-        this.#shown = event;
+    #select = (event: FrigateEvent | null): void => {
+        this.#selected = event;
         this.render();
-    }
+    };
 
-    /** The content of the dialog of an event */
-    #drawEvent(): JSX.Element {
-        const shown = this.#shown!;
-        const history = this.#getHistory();
-        const events = history.kind === 'events' ? history.events : [];
-        const index = events.findIndex(event => event.id === shown.id);
-        // the newer data of the same event, e.g. it ended meanwhile; an event that left the list stays as it was
-        const event = index >= 0 ? events[index] : shown;
-        const newer = index > 0 ? events[index - 1] : null;
-        const older = index >= 0 && index < events.length - 1 ? events[index + 1] : null;
-
-        const instance = this.camera?.instance || '';
+    /** The snapshot of an event for the dialog, or its thumbnail while it loads */
+    #getSnapshot(event: FrigateEvent): EventPicture {
+        if (event.has_snapshot === false) {
+            return this.#getThumbnail(event);
+        }
         const bbox = !!this.settings.bbox;
         const timestamp = !!this.settings.timestamp;
-        let picture: EventPicture;
-        if (event.has_snapshot === false) {
-            picture = this.#getThumbnail(event);
-        } else {
-            picture = this.#snapshots.get(
-                `${event.id}|${isRunning(event) ? 'running' : 'ended'}|${bbox}|${timestamp}`,
-                instance,
-                { event: event.id, kind: 'snapshot', height: EVENT_HEIGHT, bbox, timestamp },
-            );
-            // the thumbnail while the snapshot loads
-            if (!picture) {
-                const thumbnail = this.#getThumbnail(event);
-                picture = thumbnail && 'src' in thumbnail ? thumbnail : null;
-            }
+        const picture = this.#snapshots.get(
+            `${event.id}|${isRunning(event) ? 'running' : 'ended'}|${bbox}|${timestamp}`,
+            this.camera?.instance || '',
+            { event: event.id, kind: 'snapshot', height: EVENT_HEIGHT, bbox, timestamp },
+        );
+        if (picture) {
+            return picture;
         }
+        const thumbnail = this.#getThumbnail(event);
+        return thumbnail && 'src' in thumbnail ? thumbnail : null;
+    }
+
+    /** The content of the dialog */
+    #drawViewer(): JSX.Element {
+        const history = this.#getHistory();
+        const events = history.kind === 'events' ? history.events : [];
+        // the newer data of the chosen event, e.g. it ended meanwhile; an event that left the list stays as it was
+        const selected = this.#selected;
+        const event = selected ? events.find(item => item.id === selected.id) || selected : null;
 
         const clip =
-            this.settings.clips !== false && event.has_clip && !this.#clipFailed.has(event.id)
+            event && this.settings.clips !== false && event.has_clip && !this.#clipFailed.has(event.id)
                 ? this.getClipUrl(event.id)
                 : null;
 
         return (
-            <EventView
+            <Viewer
+                live={
+                    <Picture
+                        view={this.getView(true)}
+                        alt={this.camera?.name || ''}
+                    />
+                }
+                history={history}
                 event={event}
                 clip={clip}
-                picture={picture}
+                picture={event ? this.#getSnapshot(event) : null}
+                getThumbnail={this.#getThumbnail}
                 onClipFail={() => {
-                    if (!this.#clipFailed.has(event.id)) {
+                    if (event && !this.#clipFailed.has(event.id)) {
                         console.warn(`[frigate] The clip ${clip} does not load. Showing the snapshot.`);
                         this.#clipFailed.add(event.id);
                         this.render();
                     }
                 }}
-                onNewer={newer ? () => this.#show(newer) : null}
-                onOlder={older ? () => this.#show(older) : null}
+                onSelect={this.#select}
                 lang={this.systemLang}
                 word={this.word}
             />
@@ -544,17 +697,27 @@ class FrigateHistoryElement extends FrigateLiveElement<HistorySettings> {
     }
 
     protected override renderContent(view: PictureView): JSX.Element {
-        const tile = super.renderContent(view);
         if (!this.camera) {
-            return tile;
+            return super.renderContent(view);
         }
+        // the tile itself opens nothing: the whole of it opens the dialog, see `HistoryTile`
+        const tile = (
+            <Tile
+                view={view}
+                label={this.settings.showName === false ? '' : this.getLabel()}
+                alt={this.camera.name}
+                editMode={this.editMode}
+                onOpen={null}
+                word={this.word}
+            />
+        );
         const history = this.#getHistory();
         if (history.kind === 'events') {
             // a thumbnail still waiting for an event that left the list is not asked for any more - unless the
             // dialog shows that event
             const keys = new Set(history.events.map(getThumbnailKey));
-            if (this.#shown) {
-                keys.add(getThumbnailKey(this.#shown));
+            if (this.#selected) {
+                keys.add(getThumbnailKey(this.#selected));
             }
             this.#thumbnails.keepOnly(keys);
         }
@@ -567,7 +730,7 @@ class FrigateHistoryElement extends FrigateLiveElement<HistorySettings> {
                 lang={this.systemLang}
                 word={this.word}
                 editMode={this.editMode}
-                onOpen={this.#onOpenEvent}
+                onOpen={this.#openViewer}
             />
         );
     }

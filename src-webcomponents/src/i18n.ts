@@ -21,6 +21,8 @@ const EN = {
     older: 'Older event',
     inProgress: 'In progress',
     events: 'Events',
+    live: 'Live',
+    openHistory: 'Show the camera and its events',
 };
 
 export type OwnWordKey = keyof typeof EN;
@@ -36,6 +38,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Älteres Ereignis',
         inProgress: 'Läuft',
         events: 'Ereignisse',
+        live: 'Live',
+        openHistory: 'Kamera und Ereignisse anzeigen',
     },
     ru: {
         notCamera: 'Это не камера Frigate',
@@ -46,6 +50,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Более старое событие',
         inProgress: 'Идёт',
         events: 'События',
+        live: 'Прямой эфир',
+        openHistory: 'Показать камеру и её события',
     },
     pt: {
         notCamera: 'Não é uma câmera do Frigate',
@@ -56,6 +62,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Evento mais antigo',
         inProgress: 'Em curso',
         events: 'Eventos',
+        live: 'Ao vivo',
+        openHistory: 'Mostrar a câmera e os seus eventos',
     },
     nl: {
         notCamera: 'Geen camera van Frigate',
@@ -66,6 +74,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Oudere gebeurtenis',
         inProgress: 'Bezig',
         events: 'Gebeurtenissen',
+        live: 'Live',
+        openHistory: 'De camera en de gebeurtenissen tonen',
     },
     fr: {
         notCamera: "Ce n'est pas une caméra de Frigate",
@@ -76,6 +86,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Événement plus ancien',
         inProgress: 'En cours',
         events: 'Événements',
+        live: 'En direct',
+        openHistory: 'Afficher la caméra et ses événements',
     },
     it: {
         notCamera: 'Non è una telecamera di Frigate',
@@ -86,6 +98,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Evento più vecchio',
         inProgress: 'In corso',
         events: 'Eventi',
+        live: 'Dal vivo',
+        openHistory: 'Mostra la telecamera e i suoi eventi',
     },
     es: {
         notCamera: 'No es una cámara de Frigate',
@@ -96,6 +110,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Evento más antiguo',
         inProgress: 'En curso',
         events: 'Eventos',
+        live: 'En directo',
+        openHistory: 'Mostrar la cámara y sus eventos',
     },
     pl: {
         notCamera: 'To nie jest kamera Frigate',
@@ -106,6 +122,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Starsze zdarzenie',
         inProgress: 'W toku',
         events: 'Zdarzenia',
+        live: 'Na żywo',
+        openHistory: 'Pokaż kamerę i jej zdarzenia',
     },
     uk: {
         notCamera: 'Це не камера Frigate',
@@ -116,6 +134,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: 'Старіша подія',
         inProgress: 'Триває',
         events: 'Події',
+        live: 'Наживо',
+        openHistory: 'Показати камеру та її події',
     },
     'zh-cn': {
         notCamera: '不是 Frigate 的摄像机',
@@ -126,6 +146,8 @@ const WORDS: Record<string, Record<OwnWordKey, string>> = {
         older: '较早的事件',
         inProgress: '进行中',
         events: '事件',
+        live: '实时',
+        openHistory: '显示摄像机及其事件',
     },
 };
 

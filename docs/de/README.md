@@ -358,11 +358,15 @@ mit dem erkannten Objekt (oder dem erkannten Namen) und der Uhrzeit, einem ▶, 
 einem roten Punkt, solange das Ereignis noch läuft. Neue Ereignisse erscheinen von selbst. Die Leiste liegt
 unter dem Bild, oder daneben, wenn die Fläche mehr als doppelt so breit wie hoch ist.
 
-Ein Klick auf ein Ereignis zeigt es in einem Dialog der Oberfläche: den Clip, oder das Standbild, wo es
-keinen gibt, mit Objekt, Wahrscheinlichkeit, Zeit, Dauer, Zonen und - falls vorhanden - der Beschreibung
-von Frigates GenAI. ‹ › und die Pfeiltasten blättern zu neueren und älteren Ereignissen. Vorher sendet das
-Element das Ereignis `frigate-event-click` mit `{ instance, camera, event }`; eine Oberfläche, die
-`preventDefault()` aufruft, zeigt das Ereignis selbst an. Ein Klick auf das Livebild vergrößert es wie oben.
+Auf der Kachel ist die Leiste eine Übersicht: Ein Klick irgendwo auf die Kachel öffnet einen Dialog der
+Oberfläche mit dem Livebild in groß und darunter der Leiste der Ereignisse, „Live“ zuerst. Ein Klick auf
+ein Ereignis zeigt es an der Stelle des Livebilds: den Clip, oder das Standbild, wo es keinen gibt, mit
+Objekt, Wahrscheinlichkeit, Zeit, Dauer, Zonen und, falls vorhanden, der Beschreibung von Frigates GenAI.
+‹ › und die Pfeiltasten blättern zu neueren und älteren Ereignissen und zurück zu Live, Pos1 springt zu
+Live, Ende zum ältesten Ereignis. Solange ein Ereignis angezeigt wird, holt der Dialog kein Livebild.
+Bevor der Dialog aufgeht, sendet das Element wie die anderen Komponenten das Ereignis
+`frigate-camera-click` mit `{ instance, camera }`; eine Oberfläche, die `preventDefault()` aufruft, zeigt
+die Kamera selbst an.
 
 Die Ereignisse sind die Historie, die der Adapter von der Kamera führt (`<kamera>.history.json`); das
 Element braucht für die Liste also keine Anfrage. Wie viele es sind, steht in den Instanzeinstellungen
