@@ -358,11 +358,14 @@ detected (or the recognized name) and when, a ▶ if there is a clip and a red d
 running. New events appear by themselves. The strip lies below the picture, or beside it where the box is
 more than twice as wide as high.
 
-A click on an event shows it in a dialog of the host: the clip, or the snapshot where there is none, with
-the label, the score, the time, the duration, the zones and the description of Frigate's GenAI if there
-is one. ‹ › and the arrow keys go to the newer and older events. Before that the element sends the event
-`frigate-event-click` with `{ instance, camera, event }`; a host that calls `preventDefault()` shows the
-event itself. A click on the live picture enlarges it as above.
+On the tile the strip is an overview: a click anywhere on the tile opens a dialog of the host with the
+live picture big and the strip of the events below it, "Live" first. A click on an event shows it in the
+place of the live picture: the clip, or the snapshot where there is none, with the label, the score, the
+time, the duration, the zones and the description of Frigate's GenAI if there is one. ‹ › and the arrow
+keys go to the newer and older events and back to live, Home to live, End to the oldest event. While an
+event is shown, the dialog fetches no live picture. Before the dialog opens, the element sends the event
+`frigate-camera-click` with `{ instance, camera }` like the other components; a host that calls
+`preventDefault()` shows the camera itself.
 
 The events are the history the adapter keeps of the camera (`<camera>.history.json`), so the element
 needs no request for the list; how many events there are is set in the instance settings ("Number of

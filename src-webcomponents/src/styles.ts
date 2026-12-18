@@ -204,49 +204,11 @@ ${history} > .events > .event {
 }
 
 /**
- * `<iob-frigate-history>`, after `STYLES`: the tile of the camera and the strip of the events below it, or beside it
- * where the box is wide (`auto`) or the settings say so (`right`). A function, not a constant: the bundler keeps a
- * template with calls in it in every component, even in those that never use it
+ * An event: its thumbnail with what and when, on the tile and in the dialog. The sizes come from variables the
+ * container sets: `--event-caption` (font of the caption), `--event-badge` (▶), `--event-spinner`
  */
-export function getHistoryStyles(): string {
+function eventStyles(): string {
     return `
-.history {
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: clamp(3px, 1.5cqmin, 8px);
-    overflow: hidden;
-}
-.history.edit {
-    pointer-events: none;
-}
-.history > .live {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-}
-.history > .events {
-    flex: none;
-    display: flex;
-    gap: clamp(3px, 1.2cqmin, 6px);
-    height: clamp(44px, 24cqh, 120px);
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-}
-.history > .events.empty {
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--iob-border-radius);
-    background: color-mix(in srgb, currentColor 6%, transparent);
-}
-${columnStyles('.history.pos-right')}
-@container (min-aspect-ratio: 2 / 1) {
-${columnStyles('.history.pos-auto')}
-}
 .event {
     all: unset;
     box-sizing: border-box;
@@ -261,15 +223,7 @@ ${columnStyles('.history.pos-auto')}
     border-radius: var(--iob-border-radius);
     background: color-mix(in srgb, currentColor 8%, transparent);
     color: var(--iob-text-secondary);
-    cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-}
-.event:focus-visible {
-    outline: 2px solid var(--iob-primary);
-    outline-offset: -2px;
-}
-.event:hover img {
-    transform: scale(1.06);
 }
 .event img {
     display: block;
@@ -285,21 +239,16 @@ ${columnStyles('.history.pos-auto')}
     opacity: 0.5;
 }
 .event > .spinner {
-    width: clamp(12px, 5cqmin, 22px);
-    height: clamp(12px, 5cqmin, 22px);
-    border-width: 2px;
-}
-.events > .spinner {
-    width: clamp(14px, 6cqmin, 24px);
-    height: clamp(14px, 6cqmin, 24px);
+    width: var(--event-spinner);
+    height: var(--event-spinner);
     border-width: 2px;
 }
 .event > svg.clip {
     position: absolute;
     top: 3px;
     left: 3px;
-    width: clamp(10px, 4cqmin, 16px);
-    height: clamp(10px, 4cqmin, 16px);
+    width: var(--event-badge);
+    height: var(--event-badge);
     fill: #fff;
     opacity: 0.9;
     filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
@@ -329,7 +278,7 @@ ${columnStyles('.history.pos-auto')}
     display: flex;
     flex-direction: column;
     padding: 0.8em 0.35em 0.15em;
-    font-size: clamp(8px, 3cqmin, 12px);
+    font-size: var(--event-caption);
     line-height: 1.25;
     color: #fff;
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
@@ -345,6 +294,73 @@ ${columnStyles('.history.pos-auto')}
 .caption > .when {
     opacity: 0.9;
 }
+`;
+}
+
+/**
+ * `<iob-frigate-history>`, after `STYLES`: the tile of the camera and the strip of the events below it, or beside it
+ * where the box is wide (`auto`) or the settings say so (`right`). The whole tile is one button: it opens the
+ * dialog. A function, not a constant: the bundler keeps a template with calls in it in every component, even in
+ * those that never use it
+ */
+export function getHistoryStyles(): string {
+    return `
+.history {
+    --event-caption: clamp(8px, 3cqmin, 12px);
+    --event-badge: clamp(10px, 4cqmin, 16px);
+    --event-spinner: clamp(12px, 5cqmin, 22px);
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(3px, 1.5cqmin, 8px);
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.history.clickable {
+    cursor: pointer;
+}
+.history.edit {
+    pointer-events: none;
+}
+.history:focus-visible {
+    outline: 2px solid var(--iob-primary);
+    outline-offset: -2px;
+    border-radius: var(--iob-border-radius);
+}
+.history > .live {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+.history > .events {
+    flex: none;
+    display: flex;
+    gap: clamp(3px, 1.2cqmin, 6px);
+    height: clamp(44px, 24cqh, 120px);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.history > .events.empty {
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--iob-border-radius);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+${columnStyles('.history.pos-right')}
+@container (min-aspect-ratio: 2 / 1) {
+${columnStyles('.history.pos-auto')}
+}
+${eventStyles()}
+.events > .spinner {
+    width: clamp(14px, 6cqmin, 24px);
+    height: clamp(14px, 6cqmin, 24px);
+    border-width: 2px;
+}
 .note {
     padding: 0 0.5em;
     text-align: center;
@@ -354,44 +370,78 @@ ${columnStyles('.history.pos-auto')}
 `;
 }
 
-/** An event in the dialog of the host: its clip or snapshot, and below it what and when, with the arrows */
-export const HISTORY_DIALOG_STYLES = `
-${DIALOG_STYLES}
-.event-view {
+/**
+ * The dialog of `<iob-frigate-history>`: the live picture or the chosen event as big as the dialog allows, below it
+ * what and when with the arrows, and the strip of the events with "Live" first. A function for the same reason as
+ * `getHistoryStyles()`
+ */
+export function getHistoryViewerStyles(): string {
+    return `
+${PICTURE_STYLES}
+:host {
+    display: block;
+}
+.full {
+    width: 100%;
+}
+.viewer {
+    --event-caption: 12px;
+    --event-badge: 16px;
+    --event-spinner: 22px;
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     outline: none;
 }
-.event-view > .media {
+/* the same place for the live picture, a clip and a snapshot: nothing jumps when another one is chosen */
+.stage {
     position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    /* the dialog around it, the line below it and the strip: about 330 px */
+    max-height: calc(100vh - 330px);
+    min-height: 180px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     border-radius: var(--iob-border-radius);
-}
-.event-view > .media.empty {
-    min-height: min(50vh, 56vw);
     background: color-mix(in srgb, currentColor 6%, transparent);
 }
-.event-view video,
-.event-view img {
+.stage > .picture,
+.stage > video,
+.stage > img {
+    width: 100%;
+    height: 100%;
+}
+.stage img,
+.stage video {
     display: block;
     width: 100%;
-    height: auto;
-    /* the whole clip and the line below it on the screen */
-    max-height: calc(100vh - 240px);
+    height: 100%;
     object-fit: contain;
     background: #000;
 }
-.event-view > .meta {
+.stage .spinner {
+    width: 40px;
+    height: 40px;
+    border-width: 4px;
+}
+.stage .hint {
+    font-size: 15px;
+}
+.stage .hint svg {
+    width: 40px;
+    height: 40px;
+}
+.meta {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 44px;
 }
-.event-view .nav {
+.nav {
     all: unset;
     box-sizing: border-box;
     flex: none;
@@ -404,47 +454,106 @@ ${DIALOG_STYLES}
     color: var(--iob-primary);
     cursor: pointer;
 }
-.event-view .nav:hover:not(:disabled) {
+.nav:hover:not(:disabled) {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.event-view .nav:focus-visible {
+.nav:focus-visible {
     outline: 2px solid var(--iob-primary);
 }
-.event-view .nav:disabled {
+.nav:disabled {
     opacity: 0.3;
     cursor: default;
 }
-.event-view .nav svg {
+.nav svg {
     width: 28px;
     height: 28px;
     fill: currentColor;
 }
-.event-view .details {
+.details {
     flex: 1;
     min-width: 0;
     text-align: center;
 }
-.event-view .what {
+.details .what {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 0.6em;
     font-size: 16px;
     font-weight: 700;
 }
-.event-view .score,
-.event-view .running-text {
-    margin-left: 0.6em;
+.score,
+.running-text {
     font-weight: 400;
     color: var(--iob-text-secondary);
 }
-.event-view .running-text {
+.running-text {
     color: var(--iob-error);
 }
-.event-view .info {
+.info {
     font-size: 14px;
     color: var(--iob-text-secondary);
 }
-.event-view .description {
+.description {
     margin-top: 6px;
     font-size: 14px;
     text-align: left;
     white-space: pre-wrap;
+    max-height: 4.5em;
+    overflow-y: auto;
+}
+.live-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--iob-error);
+    animation: pulse 1.5s ease-in-out infinite;
+}
+.strip {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    height: 104px;
+    padding-bottom: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+${eventStyles()}
+.strip > .event {
+    cursor: pointer;
+}
+.strip > .event:hover img {
+    transform: scale(1.06);
+}
+.strip > .event:focus-visible {
+    outline: 2px solid var(--iob-primary);
+    outline-offset: -2px;
+}
+/* the chosen one: a frame above the picture */
+.strip > .event.selected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--iob-primary);
+    border-radius: inherit;
+    pointer-events: none;
+}
+.strip > .event.live {
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: inherit;
+}
+.strip > .note {
+    align-self: center;
+    padding: 0 12px;
+    color: var(--iob-text-secondary);
+    font-size: 14px;
 }
 `;
+}

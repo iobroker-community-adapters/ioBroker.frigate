@@ -42,6 +42,9 @@ if it has an effect beyond returning information.
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) `iob-frigate-history`: a click on the tile opens a big dialog with the live picture and the strip of the events below it, where an event is chosen and shown in the place of the live picture (clip or snapshot, ‹ › and the arrow keys go through the events and back to live). The events on the tile are an overview only, as they are too small to choose from; the click sends `frigate-camera-click` like the other components instead of `frigate-event-click`
+
 ### 3.6.0 (2026-12-18)
 - (@GermanBluefox) The web components choose the camera from a list instead of an object ID: `frigate:getCameras` with `{ ids: true }` gives the cameras of all instances by their device, so tiles that are set up already keep their camera
 
