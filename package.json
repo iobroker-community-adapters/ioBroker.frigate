@@ -39,7 +39,7 @@
     "@iobroker/eslint-config": "^2.3.4",
     "@iobroker/testing": "^6.3.4",
     "@iobroker/web-components": "^0.8.1",
-    "@tsconfig/node22": "^22.0.7",
+    "@tsconfig/node22": "^22.0.8",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "typescript": "~6.0.3"
