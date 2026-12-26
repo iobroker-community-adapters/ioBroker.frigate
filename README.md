@@ -44,6 +44,7 @@ if it has an effect beyond returning information.
 -->
 ### **WORK IN PROGRESS**
 - (@GermanBluefox) "Frigate Live" and "Frigate Snapshot" (devices widgets and web components): if the camera has events, the enlarged view shows the strip of the last events below the picture, like `iob-frigate-history`. A click on an event shows its clip ("Frigate Live") or its snapshot in the place of the picture; without events the dialog stays the picture alone
+- (@GermanBluefox) Dependencies have been updated, among them the MQTT broker (aedes 2) with several security fixes
 
 ### 3.7.0 (2026-12-18)
 - (@GermanBluefox) `iob-frigate-history`: a click on the tile opens a big dialog with the live picture and the strip of the events below it, where an event is chosen and shown in the place of the live picture (clip or snapshot, ‹ › and the arrow keys go through the events and back to live). The events on the tile are an overview only, as they are too small to choose from; the click sends `frigate-camera-click` like the other components instead of `frigate-event-click`
