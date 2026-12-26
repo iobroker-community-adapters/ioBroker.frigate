@@ -5,6 +5,8 @@
  * from a web instance, because it goes over the ioBroker socket instead of an HTTP route of the web
  * adapter - the Devices UI is served from admin in most installations. It also inherits the Frigate
  * login of the adapter, so it works with the authenticated port 8971 without any extra setup.
+ *
+ * An event in the dialog is its snapshot here: the clips come from the web instance, which this widget does not need.
  */
 import { React, type WidgetGenericProps } from '@iobroker/dm-widgets';
 import type { ConfigItemPanel, ConfigItemTabs } from '@iobroker/dm-utils';
@@ -98,6 +100,15 @@ export class SnapshotComponent extends FrigateWidgetBase<SnapshotSettings, Snaps
         this.poller.reschedule();
     }
 
+    /** No pictures while the dialog shows an event */
+    protected override onLiveToggled(paused: boolean): void {
+        if (paused) {
+            this.poller.stop();
+        } else if (this.camera) {
+            this.poller.start();
+        }
+    }
+
     /** The picture is a data URL, so it is on screen as soon as there is a frame */
     protected override isPictureReady(): boolean {
         return !!this.state.frame;
@@ -112,7 +123,7 @@ export class SnapshotComponent extends FrigateWidgetBase<SnapshotSettings, Snaps
             <img
                 src={toDataUrl(this.state.frame)}
                 alt={this.camera?.name}
-                style={FrigateWidgetBase.styleFor(full)}
+                style={this.styleFor(full)}
             />
         );
     }

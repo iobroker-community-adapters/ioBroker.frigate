@@ -6,10 +6,29 @@
  * The element asks for a picture while it draws (`get()`): the first time it is queued, and `onChange` tells the
  * element when it is there. Only a few requests run at a time, so that a list of thumbnails does not hold up the
  * socket; the last pictures stay in memory, so that a list that moves on does not load them again.
+ *
+ * `EventMedia` is what the devices widgets and the web components (`src-webcomponents/`) use: the thumbnails for the
+ * list and the snapshots for the enlarged view.
  */
-import type { WebComponentSocket } from '@iobroker/web-components';
+import { isRunning, type FrigateEvent } from './events';
+import { toDataUrl } from './frigateCommon';
 
-import { toDataUrl } from '../../src-devices/src/frigateCommon';
+/** Height of the snapshot of an event in the enlarged view, in px */
+const EVENT_HEIGHT = 720;
+
+/** Thumbnails asked for at the same time: the list should not take the socket over */
+const THUMBNAIL_REQUESTS = 2;
+
+/** Thumbnails kept in memory per element, so that a list that changes need not load them again */
+const THUMBNAIL_CACHE = 100;
+
+/** Snapshots of events kept in memory: the enlarged view goes back and forth between a few */
+const SNAPSHOT_CACHE = 10;
+
+/** The part of the ioBroker socket needed here, the same in every host */
+export interface PictureSocket {
+    sendTo: (instance: string, command: string, data: unknown) => Promise<any>;
+}
 
 /** What the element gets for a picture: the picture, why there is none, or null while it loads */
 export type EventPicture = { src: string } | { error: string } | null;
@@ -31,7 +50,7 @@ interface PictureAnswer {
 }
 
 export interface EventPicturesOptions {
-    getSocket: () => WebComponentSocket | null;
+    getSocket: () => PictureSocket | null;
     /** A picture came, or failed: draw again */
     onChange: () => void;
     /** Requests at the same time */
@@ -148,8 +167,8 @@ export class EventPictures {
             if (!socket) {
                 throw new Error('no connection');
             }
-            const answer = await Promise.race([
-                socket.sendTo<PictureAnswer>(request.instance, 'frigate:getEventPicture', request.message),
+            const answer: PictureAnswer | undefined = await Promise.race([
+                socket.sendTo(request.instance, 'frigate:getEventPicture', request.message),
                 new Promise<never>((_resolve, reject) => {
                     timer = setTimeout(() => reject(new Error('no answer')), REQUEST_TIMEOUT);
                 }),
@@ -181,5 +200,92 @@ export class EventPictures {
         }
         this.#next();
         this.#options.onChange();
+    }
+}
+
+/** The thumbnails and the snapshots of the events of one camera */
+export class EventMedia {
+    readonly #thumbnails: EventPictures;
+
+    readonly #snapshots: EventPictures;
+
+    /**
+     * @param options where the pictures come from
+     * @param options.getSocket the ioBroker socket of the host
+     * @param options.onChange a picture came, or failed: draw again
+     */
+    constructor(options: Pick<EventPicturesOptions, 'getSocket' | 'onChange'>) {
+        this.#thumbnails = new EventPictures({ ...options, parallel: THUMBNAIL_REQUESTS, keep: THUMBNAIL_CACHE });
+        this.#snapshots = new EventPictures({ ...options, parallel: 1, keep: SNAPSHOT_CACHE });
+    }
+
+    /** What tells a picture from another: an event that ends gets the pictures of its end */
+    static #getKey(event: FrigateEvent): string {
+        return `${event.id}|${isRunning(event) ? 'running' : 'ended'}`;
+    }
+
+    /**
+     * The small picture of the list
+     *
+     * @param instance the instance of the adapter, e.g. `frigate.0`
+     * @param event the event
+     */
+    getThumbnail(instance: string, event: FrigateEvent): EventPicture {
+        // up to Frigate 0.13 the picture came with the event
+        if (event.thumbnail?.startsWith('data:image/')) {
+            return { src: event.thumbnail };
+        }
+        return this.#thumbnails.get(EventMedia.#getKey(event), instance, { event: event.id, kind: 'thumbnail' });
+    }
+
+    /**
+     * The big picture of an event, or its thumbnail while that loads
+     *
+     * @param instance the instance of the adapter, e.g. `frigate.0`
+     * @param event the event
+     * @param draw what Frigate draws into the picture
+     * @param draw.bbox the box of the object
+     * @param draw.timestamp the time
+     */
+    getSnapshot(
+        instance: string,
+        event: FrigateEvent,
+        { bbox, timestamp }: { bbox: boolean; timestamp: boolean },
+    ): EventPicture {
+        if (event.has_snapshot === false) {
+            return this.getThumbnail(instance, event);
+        }
+        const picture = this.#snapshots.get(`${EventMedia.#getKey(event)}|${bbox}|${timestamp}`, instance, {
+            event: event.id,
+            kind: 'snapshot',
+            height: EVENT_HEIGHT,
+            bbox,
+            timestamp,
+        });
+        if (picture) {
+            return picture;
+        }
+        const thumbnail = this.getThumbnail(instance, event);
+        return thumbnail && 'src' in thumbnail ? thumbnail : null;
+    }
+
+    /**
+     * Do not ask any more for a thumbnail that still waits for an event nobody shows
+     *
+     * @param events the events shown
+     */
+    keepThumbnails(events: FrigateEvent[]): void {
+        this.#thumbnails.keepOnly(new Set(events.map(event => EventMedia.#getKey(event))));
+    }
+
+    /** Try the thumbnails that failed once more, e.g. after a new event: Frigate may answer again */
+    forgetErrors(): void {
+        this.#thumbnails.forgetErrors();
+    }
+
+    /** Forget everything: another camera or another socket */
+    clear(): void {
+        this.#thumbnails.clear();
+        this.#snapshots.clear();
     }
 }

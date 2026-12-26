@@ -7,7 +7,10 @@
  * - `<iob-frigate-live>` shows the MJPEG stream of the web extension (`build/lib/web.js`), whose address the
  *   adapter works out (`frigate:getWebUrl`), and takes single pictures over the socket where the stream fails;
  * - `<iob-frigate-history>` shows the live picture like `<iob-frigate-live>` and the last events of the camera
- *   below or beside it (`<camera>.history.json`); a click on an event shows its clip or its snapshot.
+ *   below or beside it (`<camera>.history.json`).
+ *
+ * The enlarged view of all three has the last events of the camera, if there are any: a click on one shows its clip
+ * or its snapshot.
  */
 
 /** Name of a component: the mode of its build and the base name of its files */
@@ -40,10 +43,20 @@ export const DEVICES_WIDGETS: Partial<Record<ComponentName, string>> = {
     'frigate-live': 'LiveComponent',
 };
 
-/** The words of the devices widgets `<iob-frigate-live>` shows */
-const LIVE_WORDS = [
+/** The words of the devices widgets every component shows: the hints and the events of the enlarged view */
+const CAMERA_WORDS = [
     'frigate_no_camera',
     'frigate_loading',
+    'frigate_event_inProgress',
+    'frigate_event_newer',
+    'frigate_event_older',
+    'frigate_events',
+    'frigate_live',
+];
+
+/** The words of the devices widgets `<iob-frigate-live>` shows */
+const LIVE_WORDS = [
+    ...CAMERA_WORDS,
     'frigate_stream_needs_web',
     'frigate_web_disabled',
     'frigate_web_error',
@@ -56,7 +69,7 @@ const LIVE_WORDS = [
  * component (`__FRIGATE_WORDS__`, see `src/i18n.ts`)
  */
 export const DEVICES_WORDS: Record<ComponentName, string[]> = {
-    'frigate-snapshot': ['frigate_no_camera', 'frigate_loading'],
+    'frigate-snapshot': CAMERA_WORDS,
     'frigate-live': LIVE_WORDS,
     // the live picture is the one of `<iob-frigate-live>`
     'frigate-history': LIVE_WORDS,
@@ -161,15 +174,6 @@ export function getLabelFilter(settings: HistorySettings): string[] {
 export function getHistoryPosition(settings: HistorySettings): HistoryPosition {
     return HISTORY_POSITIONS.find(position => position === settings.position) || 'auto';
 }
-
-/** Height of the snapshot of an event in the dialog, in px */
-export const EVENT_HEIGHT = 720;
-
-/** Thumbnails asked for at the same time: the list should not take the socket over */
-export const THUMBNAIL_REQUESTS = 2;
-
-/** Thumbnails kept in memory per element, so that a list that changes need not load them again */
-export const THUMBNAIL_CACHE = 100;
 
 /** The heights of the tile picture to choose from, in px */
 export const HEIGHTS = ['240', '360', '480', '720', '1080'];

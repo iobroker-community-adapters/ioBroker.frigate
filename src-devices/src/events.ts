@@ -2,6 +2,8 @@
  * The events of the history of a camera, as the adapter writes them into `<camera>.history.json` (and all cameras
  * into `events.history.json`): the answer of `/api/events` of Frigate, newest first, without the empty fields
  * (`removePathData()` of the adapter) - so a missing `end_time` is an event that still runs.
+ *
+ * Used by the devices widgets and by the web components (`src-webcomponents/`).
  */
 
 /** An event of the history; only what the element shows */
@@ -177,4 +179,89 @@ export function matchesLabels(event: FrigateEvent, labels: string[]): boolean {
         return true;
     }
     return labels.includes((event.label || '').toLowerCase()) || labels.includes(getSubLabel(event).toLowerCase());
+}
+
+/**
+ * The name of what was detected: the recognized name, or the label
+ *
+ * @param event the event
+ */
+export function getEventName(event: FrigateEvent): string {
+    return getSubLabel(event) || getLabel(event);
+}
+
+/**
+ * The label with the recognized name, e.g. `Person: Anna`
+ *
+ * @param event the event
+ */
+export function getEventTitle(event: FrigateEvent): string {
+    const sub = getSubLabel(event);
+    return sub ? `${getLabel(event)}: ${sub}` : getLabel(event);
+}
+
+/**
+ * A line about the event, for the tooltip of its thumbnail
+ *
+ * @param event the event
+ * @param lang the language of the system
+ * @param inProgress the word for an event that still runs
+ */
+export function describeEvent(event: FrigateEvent, lang: string, inProgress: string): string {
+    return [
+        getEventTitle(event),
+        formatScore(event),
+        formatEventTime(event.start_time, lang),
+        isRunning(event) ? inProgress : formatDuration(event),
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
+/** What the arrows of the enlarged view lead to; `null` is the live picture, `undefined`: nothing there */
+export interface EventNeighbours {
+    newer: FrigateEvent | null | undefined;
+    older: FrigateEvent | undefined;
+}
+
+/**
+ * Where the arrows lead from an event, or from the live picture: from the newest event to live and back. An event
+ * that left the list goes back to live
+ *
+ * @param events the events, newest first
+ * @param event the event shown; null: live
+ */
+export function getNeighbours(events: FrigateEvent[], event: FrigateEvent | null): EventNeighbours {
+    if (!event) {
+        return { newer: undefined, older: events[0] };
+    }
+    const index = events.findIndex(item => item.id === event.id);
+    return { newer: index > 0 ? events[index - 1] : null, older: index >= 0 ? events[index + 1] : undefined };
+}
+
+/**
+ * Where a key leads in the enlarged view: the arrows to the neighbours, Home to live, End to the oldest event;
+ * `undefined` for every other key and where there is nothing
+ *
+ * @param key `KeyboardEvent.key`
+ * @param events the events, newest first
+ * @param event the event shown; null: live
+ */
+export function getKeyTarget(
+    key: string,
+    events: FrigateEvent[],
+    event: FrigateEvent | null,
+): FrigateEvent | null | undefined {
+    switch (key) {
+        case 'ArrowLeft':
+            return getNeighbours(events, event).newer;
+        case 'ArrowRight':
+            return getNeighbours(events, event).older;
+        case 'Home':
+            return event ? null : undefined;
+        case 'End':
+            return events[events.length - 1];
+        default:
+            return undefined;
+    }
 }

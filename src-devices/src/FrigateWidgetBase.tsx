@@ -5,6 +5,9 @@
  * name, the tile chrome for the three sizes, and the fullscreen dialog. The subclasses only decide
  * how the picture is obtained - one polls a still image over the socket, the other lets the browser
  * consume the MJPEG stream of the web extension.
+ *
+ * If the camera has events, the dialog also shows them in a strip below the picture (`EventStrip.tsx`), and the chosen
+ * one in the place of the picture: its clip, or its snapshot. Without events the dialog is the picture alone.
  */
 import WidgetGeneric, {
     React,
@@ -26,6 +29,9 @@ import type {
 } from '@mui/material';
 import type { ConfigItemPanel, ConfigItemTabs } from '@iobroker/dm-utils';
 
+import { EventMedia } from './EventPictures';
+import EventStrip from './EventStrip';
+import { getEventName, getKeyTarget, parseEvents, type FrigateEvent } from './events';
 import { resolveCamera, type CameraRef } from './frigateCommon';
 
 const Box: React.ComponentType<BoxProps> = MuiMaterial?.Box;
@@ -35,6 +41,9 @@ const DialogContent: React.ComponentType<DialogContentProps> = MuiMaterial?.Dial
 const IconButton: React.ComponentType<IconButtonProps> = MuiMaterial?.IconButton;
 const CircularProgress: React.ComponentType<CircularProgressProps> = MuiMaterial?.CircularProgress;
 const CloseIcon: React.ComponentType<any> = MuiIcons?.Close;
+
+/** Events in the strip at most; the adapter may keep more */
+const MAX_EVENTS = 10;
 
 export interface FrigateWidgetSettings extends CustomWidgetPlugin {
     /** Adapter instance that serves the camera, e.g. `frigate.0` */
@@ -56,6 +65,10 @@ export interface FrigateWidgetSettings extends CustomWidgetPlugin {
 export interface FrigateWidgetState extends WidgetGenericState {
     dialogOpen: boolean;
     error: string;
+    /** The last events of the camera, newest first; empty: no strip in the dialog */
+    events: FrigateEvent[];
+    /** The event the dialog shows; null: the picture of the camera */
+    selectedEvent: FrigateEvent | null;
 }
 
 /** Settings items both widgets share. Subclasses spread this into their own schema. */
@@ -125,12 +138,31 @@ export abstract class FrigateWidgetBase<
     /** Last seen dialog state, so `componentDidUpdate` can spot the switch */
     private dialogWasOpen = false;
 
+    /** Last seen `isLivePaused()`, for the same reason */
+    private liveWasPaused = false;
+
+    /** The state the events come from; null while it is not known or the widget is gone */
+    private historyId: string | null = null;
+
+    /** Bumped by every subscription, so an answer for a camera that is gone is dropped */
+    private historyGeneration = 0;
+
+    /** The events whose clip did not load: their snapshot instead */
+    private readonly clipFailed = new Set<string>();
+
+    private readonly eventMedia = new EventMedia({
+        getSocket: () => this.props.stateContext.getSocket(),
+        onChange: () => this.forceUpdate(),
+    });
+
     constructor(props: WidgetGenericProps<TSettings>) {
         super(props);
         this.state = {
             ...this.state,
             dialogOpen: false,
             error: '',
+            events: [],
+            selectedEvent: null,
         };
         this.camera = resolveCamera(props.settings);
     }
@@ -147,11 +179,13 @@ export abstract class FrigateWidgetBase<
     componentDidMount(): void {
         if (this.camera) {
             this.startCamera();
+            void this.subscribeEvents();
         }
     }
 
     componentWillUnmount(): void {
         this.stopCamera();
+        this.unsubscribeEvents();
     }
 
     componentDidUpdate(prevProps: WidgetGenericProps<TSettings>): void {
@@ -161,10 +195,12 @@ export abstract class FrigateWidgetBase<
             prevProps.settings.cameraObjectId !== this.props.settings.cameraObjectId
         ) {
             this.stopCamera();
+            this.unsubscribeEvents();
             this.camera = resolveCamera(this.props.settings);
-            this.setState({ error: '' } as Partial<TState> as TState);
+            this.setState({ error: '', events: [], selectedEvent: null } as unknown as TState);
             if (this.camera) {
                 this.startCamera();
+                void this.subscribeEvents();
             }
         }
 
@@ -174,7 +210,108 @@ export abstract class FrigateWidgetBase<
             this.dialogWasOpen = this.state.dialogOpen;
             this.onDialogToggled();
         }
+        const paused = this.isLivePaused();
+        if (this.liveWasPaused !== paused) {
+            this.liveWasPaused = paused;
+            this.onLiveToggled(paused);
+        }
     }
+
+    /**
+     * Follow the events of the camera. The adapter keeps them in `<camera>.history.json`, or - with its setting
+     * "Event history per camera" off - only those of all cameras in `events.history.json`.
+     */
+    private async subscribeEvents(): Promise<void> {
+        const camera = this.camera;
+        if (!camera) {
+            return;
+        }
+        const generation = ++this.historyGeneration;
+        const { stateContext } = this.props;
+        for (const id of [`${camera.instance}.${camera.name}.history.json`, `${camera.instance}.events.history.json`]) {
+            let exists = false;
+            try {
+                exists = !!(await stateContext.getObject(id));
+            } catch {
+                // No such object: the next one, or no events at all
+            }
+            if (generation !== this.historyGeneration) {
+                return;
+            }
+            if (exists) {
+                this.historyId = id;
+                stateContext.getState(id, this.onHistory);
+                return;
+            }
+        }
+    }
+
+    private unsubscribeEvents(): void {
+        this.historyGeneration++;
+        if (this.historyId) {
+            this.props.stateContext.removeState(this.historyId, this.onHistory);
+            this.historyId = null;
+        }
+        this.eventMedia.clear();
+        this.clipFailed.clear();
+    }
+
+    private readonly onHistory = (id: string, state: ioBroker.State | null | undefined): void => {
+        if (id !== this.historyId) {
+            return;
+        }
+        // A new event: Frigate may answer again
+        this.eventMedia.forgetErrors();
+        const events = parseEvents(state?.val)
+            // The history of all cameras holds the events of the others as well
+            .filter(event => !event.camera || event.camera === this.camera?.name)
+            .slice(0, MAX_EVENTS);
+        this.setState({ events } as unknown as TState);
+    };
+
+    /** The event the dialog shows with its newest data, e.g. it ended meanwhile; null: the picture of the camera */
+    private getSelectedEvent(): FrigateEvent | null {
+        const { events, selectedEvent } = this.state;
+        // One that left the list stays as it was
+        return selectedEvent && (events.find(event => event.id === selectedEvent.id) || selectedEvent);
+    }
+
+    /** Whether the dialog has the strip of the events; an event that is shown keeps it, even without a list */
+    protected hasEvents(): boolean {
+        return this.state.events.length > 0 || !!this.state.selectedEvent;
+    }
+
+    /** Whether the dialog shows an event: nobody sees the picture of the camera then */
+    protected isLivePaused(): boolean {
+        return this.state.dialogOpen && !!this.state.selectedEvent;
+    }
+
+    /**
+     * Called after `isLivePaused()` changed: stop or start delivering pictures
+     *
+     * @param _paused true while the dialog shows an event
+     */
+    // eslint-disable-next-line class-methods-use-this
+    protected onLiveToggled(_paused: boolean): void {
+        // Nothing to do by default
+    }
+
+    /**
+     * The address of the clip of an event, or null where there is none: then its snapshot is shown
+     *
+     * @param _event the ID of the event
+     */
+    // eslint-disable-next-line class-methods-use-this
+    protected getClipUrl(_event: string): string | null {
+        return null;
+    }
+
+    private readonly selectEvent = (selectedEvent: FrigateEvent | null): void =>
+        this.setState({ selectedEvent } as unknown as TState);
+
+    /** The dialog opens with the picture of the camera the next time */
+    private readonly closeDialog = (): void =>
+        this.setState({ dialogOpen: false, selectedEvent: null } as unknown as TState);
 
     /**
      * Called after the fullscreen dialog opened or closed; read `this.state.dialogOpen` for the new
@@ -232,12 +369,22 @@ export abstract class FrigateWidgetBase<
     };
 
     /**
+     * Whether the picture gives the dialog its height. With the strip of the events it does not: the picture fills
+     * a place of a fixed size then, so that nothing jumps when an event is chosen.
+     *
+     * @param full true for the picture of the fullscreen dialog
+     */
+    protected isFreeHeight(full?: boolean): boolean {
+        return !!full && !this.hasEvents();
+    }
+
+    /**
      * Picture style for the view being rendered.
      *
-     * @param full true while the fullscreen dialog is open
+     * @param full true for the picture of the fullscreen dialog
      */
-    protected static styleFor(full?: boolean): React.CSSProperties {
-        return full ? FrigateWidgetBase.fullImageStyle : FrigateWidgetBase.imageStyle;
+    protected styleFor(full?: boolean): React.CSSProperties {
+        return this.isFreeHeight(full) ? FrigateWidgetBase.fullImageStyle : FrigateWidgetBase.imageStyle;
     }
 
     /**
@@ -248,15 +395,15 @@ export abstract class FrigateWidgetBase<
      *
      * @param image the picture element
      * @param loading true while the browser has not decoded a frame of it
-     * @param full true while the fullscreen dialog is open
+     * @param freeHeight see `isFreeHeight()`
      */
-    protected static withSpinner(image: React.JSX.Element, loading: boolean, full?: boolean): React.JSX.Element {
+    protected static withSpinner(image: React.JSX.Element, loading: boolean, freeHeight?: boolean): React.JSX.Element {
         return (
             <Box
                 sx={{
                     position: 'relative',
                     width: '100%',
-                    height: full ? 'auto' : '100%',
+                    height: freeHeight ? 'auto' : '100%',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -339,17 +486,90 @@ export abstract class FrigateWidgetBase<
         return true;
     }
 
+    /**
+     * An event in the place of the picture: its clip, or its snapshot where there is none or it does not load
+     *
+     * @param event the event
+     */
+    private renderEvent(event: FrigateEvent): React.JSX.Element | null {
+        if (!this.camera) {
+            return null;
+        }
+        const picture = this.eventMedia.getSnapshot(this.camera.instance, event, {
+            bbox: !!this.props.settings.bbox,
+            timestamp: !!this.props.settings.timestamp,
+        });
+        const src = picture && 'src' in picture ? picture.src : undefined;
+        const clip = event.has_clip && !this.clipFailed.has(event.id) ? this.getClipUrl(event.id) : null;
+        if (clip) {
+            return (
+                <video
+                    // Another event is another video
+                    key={event.id}
+                    src={clip}
+                    poster={src}
+                    controls
+                    autoPlay
+                    muted
+                    playsInline
+                    style={FrigateWidgetBase.imageStyle}
+                    onError={() => {
+                        console.warn(`[frigate] The clip ${clip} does not load. Showing the snapshot.`);
+                        this.clipFailed.add(event.id);
+                        this.forceUpdate();
+                    }}
+                />
+            );
+        }
+        if (src) {
+            return (
+                <img
+                    src={src}
+                    alt={getEventName(event)}
+                    style={FrigateWidgetBase.imageStyle}
+                />
+            );
+        }
+        if (picture && 'error' in picture) {
+            return (
+                <Typography
+                    variant="caption"
+                    sx={{ color: 'error.main', p: 1 }}
+                >
+                    {picture.error}
+                </Typography>
+            );
+        }
+        return <CircularProgress size={40} />;
+    }
+
+    private readonly onDialogKeyDown = (e: React.KeyboardEvent): void => {
+        // The arrow keys of a video seek in it
+        if (!this.hasEvents() || (e.target as HTMLElement).tagName === 'VIDEO') {
+            return;
+        }
+        const target = getKeyTarget(e.key, this.state.events, this.getSelectedEvent());
+        if (target !== undefined) {
+            e.preventDefault();
+            this.selectEvent(target);
+        }
+    };
+
     protected renderDialog(): React.JSX.Element | null {
         if (!this.state.dialogOpen) {
             return null;
         }
+        const camera = this.camera;
+        const withEvents = !!camera && this.hasEvents();
+        const event = this.getSelectedEvent();
 
         return (
             <Dialog
                 open={!0}
                 fullWidth
                 maxWidth="lg"
-                onClose={() => this.setState({ dialogOpen: false } as Partial<TState> as TState)}
+                onClose={this.closeDialog}
+                onKeyDown={this.onDialogKeyDown}
             >
                 {/* `overflow: hidden` instead of the default `auto`: the picture is capped to the
                     viewport, so there is nothing to scroll to and a scrollbar would only shrink it */}
@@ -359,22 +579,52 @@ export abstract class FrigateWidgetBase<
                         p: 1,
                         overflow: 'hidden',
                         display: 'flex',
+                        flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
                         // A picture that is not there yet has no height, and the dialog would be a bare
                         // strip until it is. Roughly what a 16:9 picture takes up in this dialog, and
                         // never more than half of the window
-                        minHeight: this.isPictureReady() ? undefined : 'min(50vh, 56vw)',
+                        minHeight: withEvents || this.isPictureReady() ? undefined : 'min(50vh, 56vw)',
                     }}
                 >
                     <IconButton
-                        onClick={() => this.setState({ dialogOpen: false } as Partial<TState> as TState)}
+                        onClick={this.closeDialog}
                         sx={{ position: 'absolute', top: 4, right: 4, zIndex: 1 }}
                         size="small"
                     >
                         <CloseIcon />
                     </IconButton>
-                    {this.renderPicture(true)}
+                    {/* Always there, with and without events: dropping it would mount the picture anew */}
+                    <Box
+                        sx={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            ...(withEvents
+                                ? {
+                                      aspectRatio: '16 / 9',
+                                      // What the dialog, the line about the event and the strip take: about 260 px
+                                      maxHeight: 'calc(100vh - 260px)',
+                                      minHeight: 180,
+                                      overflow: 'hidden',
+                                  }
+                                : {}),
+                        }}
+                    >
+                        {event ? this.renderEvent(event) : this.renderPicture(true)}
+                    </Box>
+                    {withEvents ? (
+                        <EventStrip
+                            events={this.state.events}
+                            selected={event}
+                            getThumbnail={item => this.eventMedia.getThumbnail(camera.instance, item)}
+                            onSelect={this.selectEvent}
+                            lang={this.props.stateContext.language || (window as any).sysLang || 'en'}
+                            t={FrigateWidgetBase.t}
+                        />
+                    ) : null}
                 </DialogContent>
             </Dialog>
         );

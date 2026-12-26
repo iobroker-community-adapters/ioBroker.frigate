@@ -371,12 +371,10 @@ ${eventStyles()}
 }
 
 /**
- * The dialog of `<iob-frigate-history>`: the live picture or the chosen event as big as the dialog allows, below it
- * what and when with the arrows, and the strip of the events with "Live" first. A function for the same reason as
- * `getHistoryStyles()`
+ * The enlarged view with the events: the live picture or the chosen event as big as the dialog allows, below it what
+ * and when with the arrows, and the strip of the events with "Live" first
  */
-export function getHistoryViewerStyles(): string {
-    return `
+export const VIEWER_STYLES = `
 ${PICTURE_STYLES}
 :host {
     display: block;
@@ -556,4 +554,3 @@ ${eventStyles()}
     font-size: 14px;
 }
 `;
-}
