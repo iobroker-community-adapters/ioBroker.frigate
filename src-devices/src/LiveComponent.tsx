@@ -248,9 +248,9 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
         );
     }
 
-    /** Keep the poller running exactly as long as the pictures come over the socket */
+    /** Keep the poller running exactly as long as the pictures come over the socket and somebody sees them */
     private syncPoller(): void {
-        const wanted = !!this.camera && this.useSocket();
+        const wanted = !!this.camera && this.useSocket() && !this.isLivePaused();
         if (wanted !== this.polling) {
             this.polling = wanted;
             if (wanted) {
@@ -271,7 +271,8 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
      * empty. The pictures then come over the socket, which needs no connection of its own.
      */
     private syncStreamWatchdog(): void {
-        const url = this.useSocket() ? null : this.streamUrl(this.state.dialogOpen);
+        // While the dialog shows an event, there is no stream to wait for
+        const url = this.useSocket() || this.isLivePaused() ? null : this.streamUrl(this.state.dialogOpen);
         const key = url === null ? null : this.streamKey(url);
 
         if (key === null || key === this.state.loadedKey) {
@@ -422,6 +423,27 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
         this.poller.reschedule();
     }
 
+    /** The stream ends with its `<img>` while an event is shown, and is a new one afterwards: wait for it again */
+    protected override onLiveToggled(paused: boolean): void {
+        if (paused) {
+            this.setState({ loadedKey: '' });
+        }
+    }
+
+    /**
+     * The address of the clip in the web extension (`<route><camera>/events/<id>/clip.mp4`), or null where the browser
+     * cannot load it: behind the cloud, and while nobody said where the web instance is
+     *
+     * @param event the ID of the event
+     */
+    protected override getClipUrl(event: string): string | null {
+        const base = this.cloud ? null : this.getStreamBase();
+        if (!this.camera || base === null) {
+            return null;
+        }
+        return buildWebUrl(base, this.state.resolvedRoute, this.camera, `events/${encodeURIComponent(event)}/clip.mp4`);
+    }
+
     /** Only the dialog asks, so the picture that counts is the one the dialog shows */
     protected override isPictureReady(): boolean {
         if (this.useSocket()) {
@@ -455,7 +477,7 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
                 <img
                     src={toDataUrl(this.state.frame)}
                     alt={this.camera.name}
-                    style={FrigateWidgetBase.styleFor(full)}
+                    style={this.styleFor(full)}
                 />
             );
         }
@@ -477,7 +499,7 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
                 ref={this.setStreamImg}
                 src={url}
                 alt={this.camera.name}
-                style={FrigateWidgetBase.styleFor(full)}
+                style={this.styleFor(full)}
                 onLoad={() => {
                     // A browser reports every frame it decodes from the stream, only the first is news
                     if (this.state.loadedKey !== key) {
@@ -487,7 +509,7 @@ export default class LiveComponent extends FrigateWidgetBase<LiveSettings, LiveS
                 onError={() => this.onStreamError(url)}
             />,
             this.state.loadedKey !== key,
-            full,
+            this.isFreeHeight(full),
         );
     }
 

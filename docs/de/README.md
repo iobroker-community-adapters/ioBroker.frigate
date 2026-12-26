@@ -329,6 +329,13 @@ beide können Frigate die Objektrahmen und den Zeitstempel ins Bild zeichnen las
 
 Im Zweifel das Snapshot-Widget nehmen, das hat diese Einschränkung nicht.
 
+Ein Klick auf die Kachel öffnet die Kamera groß in einem Dialog. Hat die Kamera Ereignisse, liegt dort unter dem
+Bild die Leiste der letzten zehn, „Live“ zuerst; ohne Ereignisse zeigt der Dialog nur das Bild. Ein Klick auf ein
+Ereignis zeigt es an der Stelle des Bilds: im Livebild-Widget den Clip, oder das Standbild, wo es keinen gibt oder
+er nicht geladen werden kann, im Standbild-Widget immer das Standbild des Ereignisses, denn die Clips kommen vom
+Web-Adapter. ‹ › und die Pfeiltasten blättern durch die Ereignisse. Die Ereignisse sind die Historie des Adapters,
+siehe „Ereignis-Historie pro Kamera“.
+
 ### Web-Komponenten
 
 Beide Widgets gibt es auch als Web-Komponenten (`@iobroker/web-components`) für **Aura** und jede andere
@@ -346,7 +353,8 @@ Rückfall auf Einzelbilder. Die Geräte-Oberfläche bietet weiterhin ihre eigene
 | Abrufintervall Kachel / Vollbild | nur `<iob-frigate-snapshot>`: wie im Widget |
 | Web-Instanz, Bilder pro Sekunde | nur `<iob-frigate-live>`: wie im Widget |
 
-Ein Klick zeigt die Kamera vergrößert in einem Dialog der Oberfläche (720 px). Vorher sendet das Element
+Ein Klick zeigt die Kamera vergrößert in einem Dialog der Oberfläche (720 px), mit der Leiste der
+Ereignisse wie in den Widgets oben, falls es welche gibt. Vorher sendet das Element
 das Ereignis `frigate-camera-click` mit `{ instance, camera }`; eine Oberfläche, die `preventDefault()`
 aufruft, zeigt die Kamera selbst an.
 

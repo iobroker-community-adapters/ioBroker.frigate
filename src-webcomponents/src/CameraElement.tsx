@@ -3,8 +3,8 @@
  * settings, the tile with the picture and its name, and the enlarged view in a dialog of the host. They differ in
  * how the pictures come: `Snapshot.tsx` asks the adapter for still pictures over the socket, `LiveElement.ts` shows
  * the MJPEG stream of the web extension. The same split as in the devices widgets
- * (`src-devices/src/FrigateWidgetBase.tsx`). `History.tsx` puts the last events next to the live picture: it draws
- * a tile of its own (`renderContent()`) and shows an event in a dialog of its own (`showDialog()`).
+ * (`src-devices/src/FrigateWidgetBase.tsx`). `EventsElement.tsx`, which all of them build on, adds the last events to
+ * the enlarged view; `History.tsx` puts them on the tile as well (`renderContent()`).
  *
  * The camera comes from one setting, the device of the camera `frigate.<n>.<camera>` - chosen from the list the
  * instance gives (`frigate:getCameras` with `ids`), or an object ID of older versions, which may also be a state
@@ -223,8 +223,8 @@ export interface DialogRequest {
     title: string;
     /** Draws the content, again with every change of the element */
     draw: () => JSX.Element;
-    /** The styles of the content; the ones of the enlarged camera without */
-    styles?: string;
+    /** The styles of the content, asked for whenever it is drawn; the ones of the enlarged camera without */
+    getStyles?: () => string;
     /** The enlarged camera: `dialogOpen` is true while it is open */
     camera?: boolean;
 }
@@ -243,7 +243,14 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
     #running: { key: string; socket: WebComponentSocket } | null = null;
 
     /** The open dialog - the enlarged camera or what a subclass shows; null while none is open */
-    #dialog: { element: HTMLElement; root: Root; draw: () => JSX.Element; camera: boolean } | null = null;
+    #dialog: {
+        element: HTMLElement;
+        style: HTMLStyleElement;
+        /** The styles in `style` */
+        styles: string;
+        root: Root;
+        request: DialogRequest;
+    } | null = null;
 
     constructor() {
         super();
@@ -263,7 +270,7 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
 
     /** Whether the enlarged view of the camera is open - not another dialog */
     protected get dialogOpen(): boolean {
-        return !!this.#dialog?.camera;
+        return !!this.#dialog?.request.camera;
     }
 
     /** The language of the system, also for the subclasses */
@@ -370,18 +377,23 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         }
         // the host may show the camera itself
         if (this.emit(CAMERA_CLICK_EVENT, { instance: camera.instance, camera: camera.name })) {
-            void this.showDialog({
-                title: this.getLabel(),
-                draw: () => (
-                    <Picture
-                        view={this.getView(true)}
-                        alt={this.camera?.name || ''}
-                    />
-                ),
-                camera: true,
-            });
+            void this.showDialog(this.getCameraDialog());
         }
     };
+
+    /** The enlarged view: the picture as big as the dialog allows */
+    protected getCameraDialog(): DialogRequest {
+        return {
+            title: this.getLabel(),
+            draw: () => (
+                <Picture
+                    view={this.getView(true)}
+                    alt={this.camera?.name || ''}
+                />
+            ),
+            camera: true,
+        };
+    }
 
     /**
      * Show something in an element dialog of the host, drawn again with every change of the element, until the
@@ -396,14 +408,12 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         const element = document.createElement('div');
         const shadow = element.attachShadow({ mode: 'open' });
         const style = document.createElement('style');
-        style.textContent = request.styles ?? DIALOG_STYLES;
         const mount = document.createElement('div');
         mount.className = 'full';
         shadow.append(style, mount);
         const root = createRoot(mount);
-        const camera = !!request.camera;
-        this.#dialog = { element, root, draw: request.draw, camera };
-        if (camera) {
+        this.#dialog = { element, style, styles: '', root, request };
+        if (request.camera) {
             this.onDialogToggled();
         }
         this.render();
@@ -412,7 +422,7 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         } finally {
             this.#dialog = null;
             root.unmount();
-            if (camera) {
+            if (request.camera) {
                 this.onDialogToggled();
             }
             if (this.isConnected) {
@@ -430,7 +440,12 @@ export abstract class FrigateCameraElement<TSettings extends CameraSettings> ext
         for (const [name, value] of Object.entries(getThemeCssVariables(this.theme))) {
             dialog.element.style.setProperty(name, value);
         }
-        dialog.root.render(dialog.draw());
+        const styles = dialog.request.getStyles?.() ?? DIALOG_STYLES;
+        if (dialog.styles !== styles) {
+            dialog.styles = styles;
+            dialog.style.textContent = styles;
+        }
+        dialog.root.render(dialog.request.draw());
     }
 
     /**

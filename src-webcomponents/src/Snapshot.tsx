@@ -9,7 +9,8 @@
  * The pictures come over the socket: the message `snapshot` to the instance of the camera, which reads
  * `/api/<camera>/latest.jpg` of Frigate with the login of the adapter and answers with the picture as base64 - the
  * same as the devices widget (`SnapshotPoller`). That works in every host, behind the ioBroker cloud as well, and
- * needs no web instance. A click shows the picture bigger and more often in a dialog of the host.
+ * needs no web instance. A click shows the picture bigger and more often in a dialog of the host, with the last
+ * events of the camera below it, if there are any. An event is its snapshot here: the clips need a web instance.
  *
  * React is not in the module: it comes from `lib/esm/react-19.js` beside `adapter/`, see `vite.config.ts`.
  */
@@ -17,10 +18,11 @@ import { defineWebComponent } from '@iobroker/web-components/element';
 
 import { toDataUrl } from '../../src-devices/src/frigateCommon';
 import SnapshotPoller from '../../src-devices/src/SnapshotPoller';
-import { FrigateCameraElement, type PictureView } from './CameraElement';
+import type { PictureView } from './CameraElement';
 import { getPictureHeight, getPollInterval, SNAPSHOT_TAG, type SnapshotSettings } from './constants';
+import { FrigateEventsElement } from './EventsElement';
 
-class FrigateSnapshotElement extends FrigateCameraElement<SnapshotSettings> {
+class FrigateSnapshotElement extends FrigateEventsElement<SnapshotSettings> {
     /** Base64 JPEG of the newest picture */
     #frame = '';
 
@@ -29,6 +31,9 @@ class FrigateSnapshotElement extends FrigateCameraElement<SnapshotSettings> {
 
     /** The interval the poller runs with, to apply a new one at once */
     #interval = 0;
+
+    /** Whether the poller runs, see `syncDelivery()` */
+    #polling = false;
 
     readonly #poller = new SnapshotPoller({
         // the poller runs with a socket only, see `FrigateCameraElement`
@@ -51,21 +56,33 @@ class FrigateSnapshotElement extends FrigateCameraElement<SnapshotSettings> {
         },
     });
 
-    protected startCamera(): void {
+    protected override startCamera(): void {
+        super.startCamera();
         this.#frame = '';
         this.#error = '';
-        this.#interval = getPollInterval(this.settings, this.dialogOpen);
-        this.#poller.start();
     }
 
+    // eslint-disable-next-line class-methods-use-this
     protected stopCamera(): void {
-        this.#poller.stop();
+        // the poller follows in `syncDelivery()`
     }
 
-    /** A new interval in the settings applies at once, not after the running one */
+    /**
+     * Keep the poller running exactly as long as somebody sees the pictures. A new interval in the settings applies
+     * at once, not after the running one
+     */
     protected override syncDelivery(): void {
+        const wanted = this.isRunning && !this.livePaused;
         const interval = getPollInterval(this.settings, this.dialogOpen);
-        if (this.isRunning && interval !== this.#interval) {
+        if (wanted !== this.#polling) {
+            this.#polling = wanted;
+            this.#interval = interval;
+            if (wanted) {
+                this.#poller.start();
+            } else {
+                this.#poller.stop();
+            }
+        } else if (wanted && interval !== this.#interval) {
             this.#interval = interval;
             this.#poller.reschedule();
         }
@@ -73,6 +90,7 @@ class FrigateSnapshotElement extends FrigateCameraElement<SnapshotSettings> {
 
     /** The enlarged view asks for a bigger picture more often: fetch it now, not after the running interval */
     protected override onDialogToggled(): void {
+        super.onDialogToggled();
         this.#interval = getPollInterval(this.settings, this.dialogOpen);
         this.#poller.reschedule();
     }

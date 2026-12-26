@@ -1,7 +1,7 @@
 /**
  * The live picture of a Frigate camera: the element of `<iob-frigate-live>` (registered by `Live.ts`) - the web
  * component of the devices widget "Frigate Live" (`src-devices/src/LiveComponent.tsx`), and it works the same way.
- * `<iob-frigate-history>` (`History.tsx`) builds on it, for the live picture and the address of the clips.
+ * `<iob-frigate-history>` (`History.tsx`) builds on it.
  *
  * The picture is the MJPEG stream of the web extension of the adapter (`src/lib/web.ts`):
  * `<web instance>/<route><camera>/stream.mjpeg`, in a plain `<img>`. That route belongs to the web adapter, while
@@ -15,8 +15,9 @@
  */
 import { buildWebUrl, isCloud, toDataUrl } from '../../src-devices/src/frigateCommon';
 import SnapshotPoller from '../../src-devices/src/SnapshotPoller';
-import { FrigateCameraElement, type PictureView } from './CameraElement';
+import type { PictureView } from './CameraElement';
 import { getFps, getPictureHeight, RESOLVE_TIMEOUT, type LiveSettings } from './constants';
+import { FrigateEventsElement } from './EventsElement';
 
 /** Answer of `frigate:getWebUrl`, see `getWebUrl()` in src/main.ts */
 interface WebUrlAnswer {
@@ -47,7 +48,7 @@ const REASON_WORDS: Record<string, `frigate_${string}`> = {
     error: 'frigate_web_error',
 };
 
-export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> extends FrigateCameraElement<TSettings> {
+export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> extends FrigateEventsElement<TSettings> {
     /** Opened through the ioBroker cloud: single pictures over the socket instead of the stream */
     readonly #cloud = isCloud();
 
@@ -97,7 +98,8 @@ export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> e
         return settings.webUrl || '';
     }
 
-    protected startCamera(): void {
+    protected override startCamera(): void {
+        super.startCamera();
         this.#streamFailed = false;
         this.#frame = '';
         this.#error = '';
@@ -111,12 +113,6 @@ export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> e
         // an answer still on its way belongs to another camera or socket
         this.#resolveGeneration++;
         this.#web = NO_WEB;
-    }
-
-    /** True while nothing shows the live picture, e.g. the dialog of `<iob-frigate-history>` shows an event */
-    // eslint-disable-next-line class-methods-use-this
-    protected get livePaused(): boolean {
-        return false;
     }
 
     /** Keep the poller running exactly as long as the pictures come over the socket and somebody shows them */
@@ -134,6 +130,7 @@ export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> e
 
     /** The enlarged view asks for a bigger picture: fetch it now, not after the running interval */
     protected override onDialogToggled(): void {
+        super.onDialogToggled();
         this.#poller.reschedule();
     }
 
@@ -250,7 +247,7 @@ export class FrigateLiveElement<TSettings extends LiveSettings = LiveSettings> e
      *
      * @param event the ID of the event
      */
-    protected getClipUrl(event: string): string | null {
+    protected override getClipUrl(event: string): string | null {
         const base = this.#cloud ? null : this.#getStreamBase();
         if (!this.camera || base === null) {
             return null;
