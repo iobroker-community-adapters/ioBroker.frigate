@@ -43,6 +43,8 @@ if it has an effect beyond returning information.
   ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (copilot) Adapter requires js-controller >= 7.2.5 now
+- (copilot) Adapter requires admin >= 8.3.5 now
 - (@GermanBluefox) "Frigate Live" and "Frigate Snapshot" (devices widgets and web components): if the camera has events, the enlarged view shows the strip of the last events below the picture, like `iob-frigate-history`. A click on an event shows its clip ("Frigate Live") or its snapshot in the place of the picture; without events the dialog stays the picture alone
 - (@GermanBluefox) Dependencies have been updated, among them the MQTT broker (aedes 2) with several security fixes
 

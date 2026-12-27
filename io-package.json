@@ -166,12 +166,12 @@
     "webExtension": "build/lib/web.js",
     "dependencies": [
       {
-        "js-controller": ">=7.1.0"
+        "js-controller": ">=7.2.5"
       }
     ],
     "globalDependencies": [
       {
-        "admin": ">=7.8.28"
+        "admin": ">=8.3.5"
       }
     ],
     "plugins": {
