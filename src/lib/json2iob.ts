@@ -547,17 +547,13 @@ export default class Json2iob {
                 let arrayPath = key + index;
                 if (typeof arrayElement === 'string' && key !== '') {
                     // create a channel
-                    await this.adapter.extendObjectAsync(
-                        `${path}.${key}`,
-                        {
-                            type: 'channel',
-                            common: {
-                                name: key,
-                            },
-                            native: {},
+                    await this.adapter.extendObjectAsync(`${path}.${key}`, {
+                        type: 'channel',
+                        common: {
+                            name: key,
                         },
-                        options,
-                    );
+                        native: {},
+                    });
                     await this.parse(`${path}.${key}.${arrayElement.replace(/\./g, '')}`, arrayElement, options);
                     continue;
                 }
@@ -666,17 +662,13 @@ export default class Json2iob {
                     arrayElement[arrayElementKeys[0]] !== 'null'
                 ) {
                     // create a channel
-                    await this.adapter.extendObjectAsync(
-                        `${path}.${key}`,
-                        {
-                            type: 'channel',
-                            common: {
-                                name: key,
-                            },
-                            native: {},
+                    await this.adapter.extendObjectAsync(`${path}.${key}`, {
+                        type: 'channel',
+                        common: {
+                            name: key,
                         },
-                        options,
-                    );
+                        native: {},
+                    });
                     let subKey = arrayElement[arrayElementKeys[0]];
                     let subValue = arrayElement[arrayElementKeys[1]];
 

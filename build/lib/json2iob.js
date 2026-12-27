@@ -504,7 +504,7 @@ export default class Json2iob {
                             name: key,
                         },
                         native: {},
-                    }, options);
+                    });
                     await this.parse(`${path}.${key}.${arrayElement.replace(/\./g, '')}`, arrayElement, options);
                     continue;
                 }
@@ -620,7 +620,7 @@ export default class Json2iob {
                             name: key,
                         },
                         native: {},
-                    }, options);
+                    });
                     let subKey = arrayElement[arrayElementKeys[0]];
                     let subValue = arrayElement[arrayElementKeys[1]];
                     if ((options.parseBase64 && this._isBase64(subValue)) ||
