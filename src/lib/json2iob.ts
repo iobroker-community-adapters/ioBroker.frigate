@@ -32,6 +32,8 @@ export default class Json2iob {
     private readonly knownStates = new Map<string, Set<string>>();
     /** State and channel ids below a parsed path, for `deleteObjectsNotWritten` */
     private readonly knownObjects = new Map<string, Set<string>>();
+    /** Ids above created states that are known to exist, for `_ensureParents` */
+    private readonly checkedParents = new Set<string>();
     private readonly forbiddenCharsRegex: RegExp;
 
     constructor(adapter: ioBroker.Adapter) {
@@ -195,6 +197,11 @@ export default class Json2iob {
                     for (const key of this.knownStates.keys()) {
                         if (key.startsWith(path)) {
                             this.knownStates.delete(key);
+                        }
+                    }
+                    for (const key of this.checkedParents) {
+                        if (key.startsWith(path)) {
+                            this.checkedParents.delete(key);
                         }
                     }
                     await this.adapter.delObjectAsync(path, { recursive: true });
@@ -461,6 +468,7 @@ export default class Json2iob {
         delete this.alreadyCreatedObjects[id];
         delete this.objectTypes[id];
         this.lastValues.delete(id);
+        this.checkedParents.delete(id);
         for (const states of this.knownStates.values()) {
             states.delete(id);
         }
@@ -484,6 +492,35 @@ export default class Json2iob {
     }
 
     /**
+     * Creates the missing objects between the instance and a state as channels.
+     *
+     * Objects that exist already (devices, channels, folders) are not changed.
+     *
+     * @param path - The path of the state object.
+     */
+    private async _ensureParents(path: string): Promise<void> {
+        const parts = path.split('.');
+        for (let i = 1; i < parts.length; i++) {
+            const parent = parts.slice(0, i).join('.');
+            if (this.checkedParents.has(parent) || this.alreadyCreatedObjects[parent]) {
+                continue;
+            }
+            await this.adapter
+                .setObjectNotExistsAsync(parent, {
+                    type: 'channel',
+                    common: {
+                        name: parts[i - 1],
+                    },
+                    native: {},
+                })
+                .then(() => {
+                    this.checkedParents.add(parent);
+                })
+                .catch((error: any) => this.adapter.log.error(error));
+        }
+    }
+
+    /**
      * Creates a state object in the adapter's namespace.
      *
      * @param path - The path of the state object.
@@ -494,6 +531,7 @@ export default class Json2iob {
      */
     async _createState(path: string, common: ioBroker.StateCommon, options: Options = {}): Promise<void> {
         path = path.toString().replace(this.forbiddenCharsRegex, '_');
+        await this._ensureParents(path);
         await this.adapter
             .extendObjectAsync(path, {
                 type: 'state',

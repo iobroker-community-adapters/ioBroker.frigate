@@ -30,6 +30,9 @@ function createAdapter(states = {}, config = {}) {
         extendObjectAsync: async (id, obj) => {
             objects[id] = { ...objects[id], ...obj };
         },
+        setObjectNotExistsAsync: async (id, obj) => {
+            objects[id] ||= obj;
+        },
         getObjectAsync: async id => objects[id] || null,
         delObjectAsync: async (id, options) => {
             if (!objects[id]) {
