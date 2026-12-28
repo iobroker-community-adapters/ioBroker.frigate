@@ -42,6 +42,9 @@ if it has an effect beyond returning information.
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) Missing parent objects (e.g. the channel `profile` above `profile.state`) are created before the states (#328)
+
 ### 3.8.0 (2026-12-27)
 - (copilot) Adapter requires js-controller >= 7.2.5 now
 - (copilot) Adapter requires admin >= 8.3.5 now
