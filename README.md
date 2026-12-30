@@ -56,7 +56,7 @@ sendTo('frigate.0', 'snapshot', { camera: 'driveway', time: '2026-12-28T18:42:00
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.9.0 (2026-12-30)
 - (copilot) Adapter requires node.js >= 22.22.2 now
 - (@GermanBluefox) Added the standard commands of the shared catalog: camera.getCameras, camera.snapshot, camera.getStreamUrl, camera.getEvents, camera.getEventImage, camera.pauseNotifications
 - (@GermanBluefox) `getEvents` searches the events in Frigate, so events of any time that Frigate still keeps are found, also by the recognized name
@@ -79,13 +79,6 @@ sendTo('frigate.0', 'snapshot', { camera: 'driveway', time: '2026-12-28T18:42:00
 - (@GermanBluefox) The commands in `remote.*` and `notifications.*` (e.g. `pauseNotifications`) are confirmed with ack
 - (@GermanBluefox) Added the web component `iob-frigate-history` ("Frigate Camera with History"): the live picture of a camera with its last events as thumbnails; a click on an event plays its clip or shows its snapshot, with label, score, time, zones and the GenAI description. For it the adapter answers the new message `frigate:getEventPicture` (thumbnail or snapshot of an event over the socket), and the web extension serves the clip of an event at `<route><camera>/events/<id>/clip.mp4`
 - (@GermanBluefox) The web extension works with a web instance on another host: an address that only means "this machine" (`0.0.0.0` of Frigate in Docker, `localhost`) is replaced by the address of the host of the frigate instance
-
-### 3.4.0 (2026-11-19)
-- (@GermanBluefox) Added the message "help": a description of all messages for AI agents (e.g. pi-agent), and `common.supportedMessages.help`
-- (@GermanBluefox) Added the short form of the web component manifests (tag, name, icon, size) to `common.webComponents`, so that hosts like Aura can list the components before the adapter is installed; the build writes it with `iob-web-components sync-io-package`
-- (@GermanBluefox) Every export in Frigate left 12 objects behind for good in `job_state.export.results.<camera>_<id>`, with the status "running" (a motion search one state per result): Frigate only reports the jobs that are queued or running. The objects of a job are now deleted as soon as it is no longer in `job_state`, and the job states from before the start are deleted at the start
-- (@GermanBluefox) New settings "Event history per camera" (off: only `events.history`) and "Event history as single states" (off: only the JSON). As single states each event takes about 34 objects, (cameras + 1) × the number of events, which brought installations with many cameras over the limit at which ioBroker warns about too many objects (5000 per instance). Objects that are no longer needed are deleted at the start. Both settings are on by default, so nothing changes until they are switched off. The history of each camera is now also written as JSON to `<camera>.history.json`
-- (@GermanBluefox) Dependencies have been updated; Dependabot now also updates the web components
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
