@@ -24,7 +24,7 @@
     "node": ">=22.22.2"
   },
   "dependencies": {
-    "@iobroker/adapter-core": "^3.5.0",
+    "@iobroker/adapter-core": "^3.6.0",
     "@iobroker/plugin-docker": "^1.5.1",
     "aedes": "^2.2.1",
     "axios": "^1.23.0",
@@ -43,7 +43,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "typescript": "~6.0.3",
-    "@iobroker/types": "^8.0.2"
+    "@iobroker/types": "^8.0.4"
   },
   "main": "build/main.js",
   "files": [

@@ -109,9 +109,7 @@ class FrigateAdapter extends Adapter {
                 if (ownHost) {
                     for (const instance of instances) {
                         const obj = (await this.getForeignObjectAsync(`system.adapter.${instance}`)) as
-                            | ioBroker.InstanceObject
-                            | null
-                            | undefined;
+                            ioBroker.InstanceObject | null | undefined;
                         if (obj && obj.common.host !== ownHost) {
                             this.log.warn(
                                 `Notification will not work, as the "${instance}" is running on different host ("${obj.common.host}") as frigate("${ownHost}"). Change the host of "${instance}" to "${ownHost}"`,

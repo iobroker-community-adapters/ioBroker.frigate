@@ -61,6 +61,7 @@ sendTo('frigate.0', 'snapshot', { camera: 'driveway', time: '2026-12-28T18:42:00
 - (@GermanBluefox) Added the standard commands of the shared catalog: camera.getCameras, camera.snapshot, camera.getStreamUrl, camera.getEvents, camera.getEventImage, camera.pauseNotifications
 - (@GermanBluefox) `getEvents` searches the events in Frigate, so events of any time that Frigate still keeps are found, also by the recognized name
 - (@GermanBluefox) `snapshot` with `time` gives the frame of the recording at that moment; `snapshot` and `getEventImage` store the picture with `fileName`, so that a messenger can send it
+- (@GermanBluefox) Dependencies have been updated
 
 ### 3.8.0 (2026-12-27)
 - (copilot) Adapter requires js-controller >= 7.2.5 now
