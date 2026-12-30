@@ -32,19 +32,36 @@ Adapter for [Frigate NVR](https://frigate.video/) — an open-source, self-hoste
 states for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands, each with `write: true`
 if it has an effect beyond returning information.
 
+`getCameras`, `snapshot`, `getStreamUrl`, `getEvents`, `getEventImage` and `pauseNotifications` follow the commands
+that camera adapters share (the camera by its name without case, errors as `{ error, reason }`); `help` describes
+their parameters and answers.
+
+A picture of a moment in the past, e.g. for "send me the photo of how I came home": `getEvents` with `start` and `end`
+searches the events in Frigate, `getEventImage` gives the picture of one of them, and `snapshot` with `time` gives the
+frame of the recording at that time if nothing was detected. With `fileName` the picture is also stored as a file, which
+a messenger can send:
+
+```javascript
+sendTo('frigate.0', 'snapshot', { camera: 'driveway', time: '2026-12-28T18:42:00', fileName: 'agent/door.jpg' }, result =>
+    result.file && sendTo('telegram.0', 'send', { text: `iobfile://${result.file}` }));
+```
+
 ## Discussion and questions
 
 [https://forum.iobroker.net/topic/64928/frigate-adapter-für-iobroker](https://forum.iobroker.net/topic/64928/frigate-adapter-für-iobroker)
 
 ## Changelog
 
-### **WORK IN PROGRESS**
-- (copilot) Adapter requires node.js >= 22.22.2 now
-
 <!--
     Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (copilot) Adapter requires node.js >= 22.22.2 now
+- (@GermanBluefox) Added the standard commands of the shared catalog: camera.getCameras, camera.snapshot, camera.getStreamUrl, camera.getEvents, camera.getEventImage, camera.pauseNotifications
+- (@GermanBluefox) `getEvents` searches the events in Frigate, so events of any time that Frigate still keeps are found, also by the recognized name
+- (@GermanBluefox) `snapshot` with `time` gives the frame of the recording at that moment; `snapshot` and `getEventImage` store the picture with `fileName`, so that a messenger can send it
+
 ### 3.8.0 (2026-12-27)
 - (copilot) Adapter requires js-controller >= 7.2.5 now
 - (copilot) Adapter requires admin >= 8.3.5 now
