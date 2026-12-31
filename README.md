@@ -86,7 +86,7 @@ sendTo('frigate.0', 'snapshot', { camera: 'driveway', time: '2026-12-28T18:42:00
 
 MIT License
 
-Copyright (c) 2026 iobroker-community-adapters <iobroker-community-adapters@gmx.de>  
+Copyright (c) 2026-2027 iobroker-community-adapters <iobroker-community-adapters@gmx.de>  
 Copyright (c) 2024-2025 TA2k <tombox2020@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
